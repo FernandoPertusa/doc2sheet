@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en" class="h-full bg-neutral-950">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doc2Sheet · preview</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}</style>
+</head>
+<body class="h-full text-neutral-200 antialiased">
+  <header class="border-b border-neutral-800">
+    <div class="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
+      <div class="flex items-center gap-3">
+        <span class="text-sm font-semibold tracking-tight text-white">Doc2Sheet</span>
+        <span class="rounded-full border border-neutral-800 px-2 py-0.5 text-xs text-neutral-400">preview</span>
+      </div>
+      <span class="text-xs text-neutral-500">Nothing is stored. Synthetic payslips only.</span>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-7xl px-6 py-8">
+    <label id="drop" for="file"
+      class="flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-neutral-700 px-6 py-10 text-center transition hover:border-neutral-500">
+      <span class="text-sm text-neutral-200">Drop a payslip PDF here, or click to choose one</span>
+      <span class="mt-1 text-xs text-neutral-500">Native PDFs read the text layer; scans go through deskew + PP-OCRv5 (~6 s)</span>
+      <input id="file" type="file" accept="application/pdf" class="hidden">
+    </label>
+
+    <p id="status" class="mt-4 h-5 text-sm text-neutral-400"></p>
+
+    <section id="result" class="mt-4 hidden grid-cols-1 gap-6 lg:grid-cols-2">
+      <div class="overflow-hidden rounded-lg border border-neutral-800 bg-white">
+        <img id="page" alt="Page as read" class="w-full">
+      </div>
+      <div>
+        <div id="meta" class="mb-4 flex flex-wrap gap-2 text-xs"></div>
+        <div id="groups" class="space-y-6"></div>
+      </div>
+    </section>
+  </main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const amount = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function chip(text, accent) {
+  const el = document.createElement("span");
+  el.className = "rounded-full border px-2 py-0.5 " +
+    (accent ? "border-blue-500/40 text-blue-300" : "border-neutral-800 text-neutral-400");
+  el.textContent = text;
+  return el;
+}
+
+function formatValue(f) {
+  if (f.value === null) return null;
+  if (f.kind === "amount") return amount.format(Number(f.value));
+  if (f.kind === "date") { const [y, m, d] = f.value.split("-"); return `${d}/${m}/${y}`; }
+  return f.value;
+}
+
+function render(data) {
+  $("page").src = data.image;
+  const meta = $("meta");
+  meta.replaceChildren(
+    chip(data.route === "native" ? "Layer 1 · native text" : "Layer 2 · OCR", true),
+    chip(`${data.seconds.toFixed(2)} s`),
+  );
+  if (data.route === "ocr") meta.append(chip(`deskew ${data.deskew_degrees}°`));
+
+  const groups = $("groups");
+  groups.replaceChildren();
+  for (const g of data.groups) {
+    if (!g.fields.length) continue;
+    const box = document.createElement("div");
+    box.innerHTML = `<h2 class="mb-2 text-xs font-medium uppercase tracking-wider text-neutral-500"></h2>
+      <div class="divide-y divide-neutral-800 rounded-lg border border-neutral-800"></div>`;
+    box.querySelector("h2").textContent = g.name;
+    const list = box.querySelector("div");
+    for (const f of g.fields) {
+      const row = document.createElement("div");
+      row.className = "flex items-baseline justify-between gap-4 px-4 py-2 text-sm";
+      row.dataset.key = f.key;
+      const label = document.createElement("span");
+      label.className = "text-neutral-400";
+      label.textContent = f.label;
+      const value = document.createElement("span");
+      const shown = formatValue(f);
+      value.className = shown === null ? "text-neutral-600" : "font-mono tabular-nums text-neutral-100";
+      value.textContent = shown === null ? "not found" : shown;
+      row.append(label, value);
+      list.append(row);
+    }
+    groups.append(box);
+  }
+  $("result").classList.remove("hidden");
+  $("result").classList.add("grid");
+}
+
+async function upload(file) {
+  if (!file) return;
+  $("status").textContent = `Reading ${file.name}…`;
+  const body = new FormData();
+  body.append("file", file);
+  try {
+    const res = await fetch("/api/extract", { method: "POST", body });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || res.statusText);
+    $("status").textContent = file.name;
+    render(data);
+  } catch (err) {
+    $("status").textContent = `Error: ${err.message}`;
+  }
+}
+
+$("file").addEventListener("change", (e) => upload(e.target.files[0]));
+const drop = $("drop");
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("border-neutral-400"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("border-neutral-400"));
+drop.addEventListener("drop", (e) => {
+  e.preventDefault();
+  drop.classList.remove("border-neutral-400");
+  upload(e.dataTransfer.files[0]);
+});
+</script>
+</body>
+</html>
