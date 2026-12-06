@@ -18,6 +18,7 @@ import json
 import re
 import statistics
 import sys
+import time
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -27,21 +28,29 @@ from doc2sheet_schemas import Payslip
 
 from benchmark_ocr.extract import Box, extract, tokens_from_boxes, tokens_from_text
 from benchmark_ocr.native import read_native
+from benchmark_ocr.preprocess import deskew
 from benchmark_ocr.score import group_of, score, value_strings
 
 
 def render(data: Path, bench: Path) -> None:
+    """Scan pages -> deskewed PNG (layer 2 preprocessing). Deskew time is added to every engine's cost."""
     pages = bench / "pages"
     pages.mkdir(parents=True, exist_ok=True)
     manifest = json.loads((data / "manifest.json").read_text())
     dpi = manifest["params"]["dpi"]
+    meta = {}
     for entry in manifest["payslips"]:
         pdf = pdfium.PdfDocument(str(data / entry["scan"]))
         try:
-            pdf[0].render(scale=dpi / 72, grayscale=True).to_pil().save(pages / f"{entry['id']}.png")
+            image = pdf[0].render(scale=dpi / 72, grayscale=True).to_pil()
         finally:
             pdf.close()
-    print(f"{len(manifest['payslips'])} scan pages at {dpi} dpi -> {pages}")
+        start = time.perf_counter()
+        straight, angle = deskew(image)
+        meta[entry["id"]] = {"deskew_degrees": angle, "deskew_seconds": time.perf_counter() - start}
+        straight.save(pages / f"{entry['id']}.png")
+    (pages / "meta.json").write_text(json.dumps(meta, indent=2))
+    print(f"{len(manifest['payslips'])} scan pages at {dpi} dpi, deskewed -> {pages}")
 
 
 def _truths(data: Path) -> dict[str, tuple[dict[str, Any], Payslip]]:
@@ -126,7 +135,10 @@ def native_path(data: Path, truths: dict[str, tuple[dict[str, Any], Payslip]]) -
     )
 
 
-def engine(path: Path, truths: dict[str, tuple[dict[str, Any], Payslip]]) -> dict[str, Any]:
+def engine(
+    path: Path, truths: dict[str, tuple[dict[str, Any], Payslip]], meta: dict[str, Any]
+) -> dict[str, Any]:
+    """Score one engine; its seconds per page include the shared deskew step."""
     data = json.loads(path.read_text())
     results, seconds = [], []
     for page in data["pages"]:
@@ -139,7 +151,7 @@ def engine(path: Path, truths: dict[str, tuple[dict[str, Any], Payslip]]) -> dic
             )
         else:
             rows, text = tokens_from_text(page["text"] or ""), page["text"] or ""
-        seconds.append(page["seconds"])
+        seconds.append(page["seconds"] + meta.get(page["id"], {}).get("deskew_seconds", 0.0))
         results.append(_score_page(truth, payslip, rows, text))
     meta = {k: data.get(k) for k in ("version", "threads", "notes")}
     return _summary(data["engine"], results, seconds, meta)
@@ -148,7 +160,9 @@ def engine(path: Path, truths: dict[str, tuple[dict[str, Any], Payslip]]) -> dic
 def report(data: Path, bench: Path) -> None:
     truths = _truths(data)
     summaries = [native_path(data, truths)]
-    summaries += [engine(p, truths) for p in sorted((bench / "engines").glob("*.json"))]
+    meta_file = bench / "pages" / "meta.json"
+    meta = json.loads(meta_file.read_text()) if meta_file.exists() else {}
+    summaries += [engine(p, truths, meta) for p in sorted((bench / "engines").glob("*.json"))]
     (bench / "report.json").write_text(json.dumps(summaries, indent=2, ensure_ascii=False))
     columns = (
         "Path / engine",

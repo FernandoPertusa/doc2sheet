@@ -1,0 +1,10 @@
+[project]
+name = "ocr-engine-sumoocr"
+version = "0.0.0"
+description = "Benchmark runner for SumoOCR tiny (isolated environment)"
+requires-python = ">=3.12,<3.13"
+# 1.0.0 verified 2026-12-06: wheel code identical to docsumo/sumoOCR-tiny@09471fb, model sha256 = LFS oids.
+dependencies = ["sumoocr==1.0.0", "pillow>=11"]
+
+[tool.uv]
+package = false
