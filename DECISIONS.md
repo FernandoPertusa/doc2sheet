@@ -86,16 +86,23 @@ Single root `pyproject.toml` managed with `uv` (already on the host), `uv.lock` 
 - Scans: rendered at 150 dpi, rotated ±2°, gaussian noise, blur, specks, JPEG 55-80; parameters stored per payslip so accuracy can be related to degradation.
 - Seeded and deterministic: `--seed 42` always produces the same 20 payslips.
 
-## 2026-12-06 — OCR benchmark: interim state (GLM-OCR still running)
+## 2026-12-06 — OCR benchmark result and engine choice: PaddleOCR PP-OCRv5
 
-Shared layer-2 deskew (projection profile, ≤0.07° error, ~0.1 s/page) and one OCR-noise tolerant positional extractor score every engine; the native path is held at 100% by a regression test. Interim table, 20 scans, s/page includes deskew:
+Setup: 20 synthetic payslips (4 layouts × 5 situations, seed 42), each as native PDF and degraded scan (150 dpi, ±2°, noise, blur, JPEG). Shared layer-2 deskew (projection profile, ≤0.07° error, ~0.1 s/page, included in s/page). One positional extractor scores every engine, so differences are OCR quality; the native path is held at 100% by a regression test. CPU only (Ryzen, 8 threads, WSL), median s/page after warm-up.
 
 | Path / engine | Field accuracy | Field precision | Payslips 100% | Token recall | s/page |
 |---|---|---|---|---|---|
 | native (layer 1, pdfplumber) | 100.0% | 100.0% | 20/20 | 100.0% | 0.03 |
-| PaddleOCR PP-OCRv5 (OCR only) | 98.9% | 99.6% | 16/20 | 100.0% | 5.81 |
+| **PaddleOCR PP-OCRv5 (OCR only)** | **98.9%** | 99.6% | **16/20** | 100.0% | 5.81 |
 | SumoOCR tiny | 96.8% | 99.8% | 11/20 | 99.7% | 0.50 |
+| GLM-OCR 0.9B | 93.3% | 94.8% | 7/20 | 98.7% | 201.31 |
 | PaddleOCR PP-StructureV3 | 91.0% | 97.7% | 6/20 | 96.0% | 15.12 |
-| GLM-OCR 0.9B | pending | | | | ~225 (1 page) |
 
-Routing: 20/20 native PDFs kept on layer 1, 20/20 scans sent to OCR. paddlepaddle pinned to 3.2.2 (3.3.x fails on CPU with oneDNN+PIR). Engine choice is recorded once GLM-OCR finishes.
+- Field accuracy = correct / all expected fields; precision = correct / fields extracted (a wrong value is worse than a missing one: missing goes to review, wrong may not).
+- Routing: 20/20 native PDFs kept on layer 1, 20/20 scans sent to OCR. With synthetic data the native/scan mix is set by the generator; the real share of payslips that skip OCR must be measured on the owner's actual files.
+- **Choice: PP-OCRv5 (detection + recognition, no layout/table models)** for layer 2. Best accuracy and the most fully-correct payslips; 5.8 s/page is acceptable for a local batch (100 scans ≈ 10 min), and native PDFs never pay it.
+- SumoOCR tiny is the runner-up: 12× faster, same precision, but 5 more payslips with a gap. Candidate for a later cascade (Sumo first, Paddle when validation fails) once the §6 checks exist to trigger the fallback; not built now.
+- PP-StructureV3 is slower and worse: its layout/table stages reorder and split text. Not needed for the extractor.
+- GLM-OCR reads well (98.7% token recall) but returns text without boxes, so the extractor cannot tell base / tipo / importe columns apart in the classic layout; and at ~200 s/page on CPU it is out regardless.
+- Scan precision is above 90% for every engine: no reason to rethink the cascade.
+- paddlepaddle pinned to 3.2.2: 3.3.x fails on CPU with oneDNN+PIR. PaddleOCR/PaddleX audited: no telemetry or upload calls; network only to download model weights.

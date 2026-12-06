@@ -21,7 +21,9 @@
 - [ ] SMI 2026 (for the AT/EP minimum, art. 2.2) is set by a separate Real Decreto: add with its own BOE source if the generator or a check needs it
 - [ ] `config/rates/2027.yaml` once the 2027 order is published in the BOE
 - [x] Benchmark native path, SumoOCR tiny, PaddleOCR (PP-OCRv5 and PP-StructureV3): interim table in DECISIONS.md
-- [ ] GLM-OCR run on all 20 pages (background, resumable: `tools/ocr_engines/glm/run.py`, partial results in `out/bench/engines/glm.partial/`); then `uv run python -m benchmark_ocr report`, final table + engine choice in DECISIONS.md, STOP and report
+- [x] GLM-OCR on all 20 pages; final table and engine choice (PP-OCRv5) in DECISIONS.md
+- [ ] Measure the real native/scan share on the owner's own files (decides how much OCR speed matters)
+- [ ] Optional cascade SumoOCR → PP-OCRv5 fallback, triggered by failed §6 checks (after Phase 2)
 
 ## Next, in this order (owner request 2026-12-06)
 - [ ] Preview page on branch `feat/preview-ui`: minimal FastAPI + one HTML page (Tailwind CDN, no Next.js). Upload a PDF, run the same extraction code (import it, never copy), show extracted fields next to the page image. No queue, no Postgres, no Excel. Running on the mini, reachable over Tailscale; report the URL.
