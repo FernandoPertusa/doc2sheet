@@ -65,3 +65,7 @@ Owner-provided API token at `~/.config/coolify/token` (read, write, deploy, dele
 ## 2026-12-06 — Restore test checks databases, not only tables
 
 A freshly created app database has no tables, so "manifest lists no tables" was a false failure. `backup.sh` now records each container's database list and `test_restore.sh` fails if any is missing after restore; zero tables is reported, not failed. Verified both ways: real run passes, a dump stripped of `CREATE DATABASE doc2sheet` fails.
+
+## 2026-12-06 — Phase 0 closed
+
+Acceptance met: hello-world deployed from GitHub and opened from the Mac over Tailscale; a real backup restored and verified by `test_restore.sh`. The empty "My first project" created by onboarding was deleted with the owner's OK (the only `DELETE` call so far).

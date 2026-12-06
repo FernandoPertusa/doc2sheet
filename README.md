@@ -6,7 +6,7 @@ Full scope: [`BUILD-BRIEF.md`](BUILD-BRIEF.md). Working agreement: [`CLAUDE.md`]
 
 ## Status
 
-Phase 0 — platform (Docker + Coolify on the mini): Coolify, Postgres 17, Redis and a hello-world are up; pending only the owner's check from the Mac and the Mac backup pull.
+Phase 0 (platform) closed: Coolify, Postgres 17, Redis and a hello-world run on the mini. Phase 1 (synthetic payslips, rates, OCR benchmark) in progress.
 
 ## Layout (planned)
 
