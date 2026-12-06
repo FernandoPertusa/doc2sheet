@@ -23,9 +23,9 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-import pypdfium2 as pdfium
 from doc2sheet_extraction.extract import Box, extract, tokens_from_boxes, tokens_from_text
 from doc2sheet_extraction.native import read_native
+from doc2sheet_extraction.pipeline import render_page
 from doc2sheet_extraction.preprocess import deskew
 from doc2sheet_schemas import Payslip
 
@@ -40,11 +40,7 @@ def render(data: Path, bench: Path) -> None:
     dpi = manifest["params"]["dpi"]
     meta = {}
     for entry in manifest["payslips"]:
-        pdf = pdfium.PdfDocument(str(data / entry["scan"]))
-        try:
-            image = pdf[0].render(scale=dpi / 72, grayscale=True).to_pil()
-        finally:
-            pdf.close()
+        image = render_page(data / entry["scan"], dpi)
         start = time.perf_counter()
         straight, angle = deskew(image)
         meta[entry["id"]] = {"deskew_degrees": angle, "deskew_seconds": time.perf_counter() - start}

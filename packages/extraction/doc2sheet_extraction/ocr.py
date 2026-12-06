@@ -1,0 +1,86 @@
+"""Client for the PP-OCRv5 worker (tools/ocr_engines/paddle/worker.py), which runs in its own uv
+environment: paddleocr 3.8 needs numpy < 2.4, the root project does not (see DECISIONS.md).
+
+One long-lived subprocess, model loaded once, JSON lines over stdin/stdout. Calls are serialised
+with a lock; a dead worker is restarted on the next call.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import threading
+from pathlib import Path
+
+from doc2sheet_extraction.extract import Box
+
+REPO = Path(__file__).resolve().parents[3]
+DEFAULT_ENGINE_DIR = REPO / "tools" / "ocr_engines" / "paddle"
+
+
+class OcrError(RuntimeError):
+    pass
+
+
+class PaddleWorker:
+    def __init__(self, command: list[str], cwd: Path) -> None:
+        self._command = command
+        self._cwd = cwd
+        self._proc: subprocess.Popen[str] | None = None
+        self._lock = threading.Lock()
+
+    @classmethod
+    def default(cls) -> PaddleWorker:
+        engine_dir = Path(os.environ.get("DOC2SHEET_PADDLE_DIR", DEFAULT_ENGINE_DIR))
+        return cls(["uv", "run", "--frozen", "python", "worker.py"], engine_dir)
+
+    def start(self) -> None:
+        with self._lock:
+            self._ensure_started()
+
+    def __call__(self, image: Path) -> list[Box]:
+        with self._lock:
+            proc = self._ensure_started()
+            assert proc.stdin is not None and proc.stdout is not None
+            try:
+                proc.stdin.write(json.dumps({"image": str(image)}) + "\n")
+                proc.stdin.flush()
+                line = proc.stdout.readline()
+            except (BrokenPipeError, OSError) as exc:
+                raise OcrError(f"OCR worker died: {exc}") from exc
+            if not line:
+                raise OcrError(f"OCR worker exited (code {proc.poll()})")
+            reply = json.loads(line)
+        if "error" in reply:
+            raise OcrError(reply["error"])
+        return [Box(b["text"], b["x0"], b["y0"], b["x1"], b["y1"]) for b in reply["boxes"]]
+
+    def close(self) -> None:
+        with self._lock:
+            if self._proc is not None and self._proc.poll() is None:
+                self._proc.terminate()
+                try:
+                    self._proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    self._proc.kill()
+            self._proc = None
+
+    def _ensure_started(self) -> subprocess.Popen[str]:
+        if self._proc is not None and self._proc.poll() is None:
+            return self._proc
+        proc = subprocess.Popen(  # noqa: S603 (fixed command, no user input)
+            self._command,
+            cwd=self._cwd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+        )
+        assert proc.stdout is not None
+        ready = proc.stdout.readline()
+        if not ready or not json.loads(ready).get("ready"):
+            proc.kill()
+            raise OcrError(f"OCR worker failed to start (code {proc.poll()})")
+        self._proc = proc
+        return proc

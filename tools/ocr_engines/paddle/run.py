@@ -16,6 +16,7 @@ import os
 import time
 from importlib.metadata import version
 from pathlib import Path
+from typing import Any
 
 os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
 
@@ -83,13 +84,25 @@ def main() -> None:
     (args.bench / "engines" / "paddle.json").write_text(json.dumps(result, ensure_ascii=False, default=float))
 
 
+# PP-OCRv5 detection + recognition only. The layer-2 engine chosen by the benchmark; worker.py
+# (used by the app) imports these so production and benchmark run the same configuration.
+OCR_SETTINGS = {
+    "use_doc_orientation_classify": False,
+    "use_doc_unwarping": False,
+    "use_textline_orientation": False,
+}
+
+
+def ocr_boxes(res: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        {"text": t, "x0": float(b[0]), "y0": float(b[1]), "x1": float(b[2]), "y1": float(b[3])}
+        for t, b in zip(res["rec_texts"], res["rec_boxes"], strict=True)
+    ]
+
+
 def run_ocr_only(bench: Path) -> None:
     """PP-OCRv5 detection + recognition only: Paddle's OCR quality without the layout/table cost."""
-    settings = {
-        "use_doc_orientation_classify": False,
-        "use_doc_unwarping": False,
-        "use_textline_orientation": False,
-    }
+    settings = OCR_SETTINGS
     ocr = PaddleOCR(**settings)
     pages = sorted((bench / "pages").glob("*.png"))
     list(ocr.predict(str(pages[0])))  # warm-up
@@ -98,11 +111,7 @@ def run_ocr_only(bench: Path) -> None:
         start = time.perf_counter()
         results = list(ocr.predict(str(path)))  # consume the generator inside the timed block
         seconds = time.perf_counter() - start
-        res = results[0].json["res"]
-        boxes = [
-            {"text": t, "x0": b[0], "y0": b[1], "x1": b[2], "y1": b[3]}
-            for t, b in zip(res["rec_texts"], res["rec_boxes"], strict=True)
-        ]
+        boxes = ocr_boxes(results[0].json["res"])
         width, height = Image.open(path).size
         out.append(
             {
