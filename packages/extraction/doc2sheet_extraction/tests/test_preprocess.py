@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pypdfium2 as pdfium
 import pytest
-from benchmark_ocr.preprocess import deskew, estimate_skew
+from doc2sheet_extraction.preprocess import deskew, estimate_skew
 from generate_payslips.__main__ import main as generate
 from PIL import Image
 

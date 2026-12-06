@@ -24,11 +24,11 @@ from pathlib import Path
 from typing import Any
 
 import pypdfium2 as pdfium
+from doc2sheet_extraction.extract import Box, extract, tokens_from_boxes, tokens_from_text
+from doc2sheet_extraction.native import read_native
+from doc2sheet_extraction.preprocess import deskew
 from doc2sheet_schemas import Payslip
 
-from benchmark_ocr.extract import Box, extract, tokens_from_boxes, tokens_from_text
-from benchmark_ocr.native import read_native
-from benchmark_ocr.preprocess import deskew
 from benchmark_ocr.score import group_of, score, value_strings
 
 

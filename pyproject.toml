@@ -26,7 +26,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["packages/schemas/doc2sheet_schemas", "tools/generate_payslips", "tools/benchmark_ocr"]
+packages = ["packages/schemas/doc2sheet_schemas", "packages/extraction/doc2sheet_extraction", "tools/generate_payslips", "tools/benchmark_ocr"]
 
 [tool.ruff]
 line-length = 110

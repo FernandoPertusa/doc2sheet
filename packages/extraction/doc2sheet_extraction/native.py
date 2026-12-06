@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pdfplumber
 
-from benchmark_ocr.extract import Box
+from doc2sheet_extraction.extract import Box
 
 AMOUNT = re.compile(r"\d,\d{2}\b")
 

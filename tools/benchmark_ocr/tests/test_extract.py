@@ -6,9 +6,16 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from benchmark_ocr.extract import AMOUNT_TOKEN, Box, Token, extract, tokens_from_boxes, tokens_from_text
-from benchmark_ocr.native import read_native
 from benchmark_ocr.score import score
+from doc2sheet_extraction.extract import (
+    AMOUNT_TOKEN,
+    Box,
+    Token,
+    extract,
+    tokens_from_boxes,
+    tokens_from_text,
+)
+from doc2sheet_extraction.native import read_native
 from doc2sheet_schemas import Payslip
 from generate_payslips.__main__ import main as generate
 

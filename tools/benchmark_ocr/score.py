@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from doc2sheet_extraction.extract import Extracted
 from doc2sheet_schemas import Payslip
-
-from benchmark_ocr.extract import Extracted
 
 HEADER_FIELDS = ("cif", "ccc", "nif", "naf", "periodo_desde", "periodo_hasta", "dias")
 
