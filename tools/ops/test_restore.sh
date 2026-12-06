@@ -48,15 +48,33 @@ while IFS=$'\t' read -r name image; do
   done
   # The entrypoint restarts postgres once after init; wait for the final instance.
   sleep 3
-  docker exec "$restore_container" pg_isready -U postgres -q || { fail "$name: restore container not ready"; continue; }
+  if ! docker exec "$restore_container" pg_isready -U postgres -q; then
+    fail "$name: restore container not ready"
+    docker rm -f "$restore_container" >/dev/null
+    restore_container=""
+    continue
+  fi
 
   # Errors such as "role postgres already exists" are expected with --clean; the counts below are the check.
   psql_errors=$(gunzip -c "$dump" | docker exec -i "$restore_container" psql -U postgres -d postgres -q 2>&1 >/dev/null | grep -c ERROR || true)
   log "$name: psql reported $psql_errors errors during restore"
 
+  # Databases: every database listed at backup time must exist after restore.
+  # Runs made before the databases list existed fall back to the databases seen in the counts.
+  if [[ -f "$run/pg-$name.databases.txt" ]]; then
+    expected_dbs="$(sort "$run/pg-$name.databases.txt")"
+  else
+    expected_dbs="$(cut -f1 "$counts" | sort -u)"
+  fi
+  missing_dbs=$(comm -23 <(echo "$expected_dbs") <(list_databases "$restore_container" | sort) | grep -c . || true)
+  log "$name: $(grep -c . <<<"$expected_dbs") databases expected, $missing_dbs missing"
+  [[ -n "$expected_dbs" ]] || fail "$name: manifest lists no databases"
+  [[ $missing_dbs -eq 0 ]] || fail "$name: $missing_dbs databases missing after restore"
+
+  # Tables: a database with no tables yet is valid (e.g. a freshly created app DB).
   actual="$(cut -f1 "$counts" | sort -u | while read -r db; do count_rows "$restore_container" "$db"; done)"
 
-  expected_tables=$(wc -l < "$counts")
+  expected_tables=$(grep -c . "$counts" || true)
   missing=$(comm -23 <(cut -f1,2 "$counts" | sort) <(cut -f1,2 <<<"$actual" | sort) | wc -l)
   # Counts are taken seconds before the dump on a live DB, so small drifts are reported, not failed.
   drift=$(comm -23 <(sort "$counts") <(sort <<<"$actual") | wc -l)
@@ -65,7 +83,7 @@ while IFS=$'\t' read -r name image; do
             awk -F'\t' '$2 > 0 && $3 == 0' | wc -l)
 
   log "$name: $expected_tables tables expected, $missing missing, $drift with row drift, $emptied emptied"
-  [[ $expected_tables -gt 0 ]] || fail "$name: manifest lists no tables"
+  [[ $expected_tables -gt 0 ]] || log "$name: no user tables yet (databases checked above)"
   [[ $missing -eq 0 ]] || fail "$name: $missing tables missing after restore"
   [[ $emptied -eq 0 ]] || fail "$name: $emptied tables restored empty"
 

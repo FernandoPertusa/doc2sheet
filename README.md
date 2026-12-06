@@ -6,7 +6,7 @@ Full scope: [`BUILD-BRIEF.md`](BUILD-BRIEF.md). Working agreement: [`CLAUDE.md`]
 
 ## Status
 
-Phase 0 — platform (Docker + Coolify on the mini) in progress.
+Phase 0 — platform (Docker + Coolify on the mini): Coolify, Postgres 17, Redis and a hello-world are up; pending only the owner's check from the Mac and the Mac backup pull.
 
 ## Layout (planned)
 
@@ -25,6 +25,8 @@ tools/              synthetic payslip generator, ops scripts
 - Access is Tailscale-only. Nothing is exposed to the LAN or the internet.
 - Port map: see `DECISIONS.md`.
 - Coolify dashboard: `http://claudia-bot.tail2b4d3d.ts.net:8000` (tailnet only). Data in `/data/coolify`.
+- Coolify project `doc2sheet` / `production`: `doc2sheet-db` (Postgres 17), `doc2sheet-redis` (Redis 7), `hello-world`. Details in `DECISIONS.md`.
+- Coolify API: token at `~/.config/coolify/token` (never print it; filter responses). Base URL `http://127.0.0.1:8000/api/v1`.
 
 ## Setup / run / deploy
 

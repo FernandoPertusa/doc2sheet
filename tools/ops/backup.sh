@@ -32,9 +32,10 @@ for c in "${pg_containers[@]}"; do
   # Row counts first (manifest), then the dump. The container's own POSTGRES_USER is used;
   # no credential leaves the container.
   : > "$dest/pg-$c.counts.tsv"
-  for db in $(docker exec "$c" sh -c 'psql -U "$POSTGRES_USER" -d postgres -Atc "select datname from pg_database where not datistemplate"'); do
+  list_databases "$c" > "$dest/pg-$c.databases.txt"
+  while read -r db; do
     count_rows "$c" "$db" >> "$dest/pg-$c.counts.tsv"
-  done
+  done < "$dest/pg-$c.databases.txt"
 
   docker exec "$c" sh -c 'pg_dumpall -U "$POSTGRES_USER" --clean --if-exists' | gzip -6 > "$dest/pg-$c.sql.gz"
   printf '%s\t%s\n' "$c" "$image" >> "$dest/manifest.tsv"
