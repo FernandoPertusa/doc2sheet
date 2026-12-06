@@ -1,8 +1,10 @@
 # TODO
 
 ## Phase 0 — Coolify on the mini
-- [ ] Docker Engine installed, enabled under systemd
-- [ ] Coolify installed, ports chosen to avoid `tailscale serve` on 443
+- [x] Docker Engine installed, enabled under systemd
+- [x] Coolify installed (v4.7.10), ports chosen to avoid `tailscale serve` on 443
+- [ ] Owner creates Coolify root account and completes onboarding (localhost server)
+- [ ] Proxy ports set in Coolify UI (443 → 8443), then proxy started
 - [ ] Postgres 17 and Redis as Coolify-managed services, with memory limits
 - [ ] Coolify reachable over Tailscale
 - [ ] Hello-world deployed from GitHub, reachable over Tailscale

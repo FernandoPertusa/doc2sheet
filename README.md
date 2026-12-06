@@ -24,6 +24,7 @@ tools/              synthetic payslip generator, ops scripts
 - Mini PC, Ubuntu 24.04 on WSL2 with systemd. Tailscale node `claudia-bot`.
 - Access is Tailscale-only. Nothing is exposed to the LAN or the internet.
 - Port map: see `DECISIONS.md`.
+- Coolify dashboard: `http://claudia-bot.tail2b4d3d.ts.net:8000` (tailnet only). Data in `/data/coolify`.
 
 ## Setup / run / deploy
 
