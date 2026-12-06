@@ -1,0 +1,57 @@
+# Canonical payslip concepts and the labels employers print for them.
+#
+# The extractor maps a printed label to its canonical concept through these synonyms; the
+# generator draws its labels from the same lists, so every synonym is exercised. Matching is
+# case-, accent- and punctuation-insensitive. Never hardcode a label in Python: add it here.
+
+devengos:
+  salario_base:
+    kind: salarial
+    synonyms: ["Salario base", "Sueldo base", "Salario", "Sal. base"]
+  plus_convenio:
+    kind: salarial
+    synonyms: ["Plus convenio", "Complemento convenio", "Plus de convenio"]
+  antiguedad:
+    kind: salarial
+    synonyms: ["Antigüedad", "Complemento antigüedad", "Trienios"]
+  complemento_puesto:
+    kind: salarial
+    synonyms: ["Complemento de puesto", "Plus puesto", "Complemento puesto de trabajo"]
+  horas_extra:
+    kind: salarial
+    synonyms: ["Horas extraordinarias", "Horas extra", "H. extraordinarias"]
+  paga_extra:
+    kind: salarial
+    synonyms: ["Paga extraordinaria", "Gratificación extraordinaria", "Paga extra"]
+  plus_transporte:
+    kind: no_salarial
+    synonyms: ["Plus transporte", "Plus de transporte", "Ayuda transporte"]
+  dietas:
+    kind: no_salarial
+    synonyms: ["Dietas", "Dietas y gastos de locomoción", "Dietas viaje"]
+
+deducciones:
+  contingencias_comunes:
+    synonyms: ["Contingencias comunes", "Cont. comunes", "Cotización contingencias comunes"]
+  mei:
+    synonyms: ["MEI", "Mecanismo equidad intergeneracional", "Mec. equidad intergeneracional"]
+  desempleo:
+    synonyms: ["Desempleo", "Cotización desempleo"]
+  formacion_profesional:
+    synonyms: ["Formación profesional", "Formación prof.", "F. profesional"]
+  horas_extra_cotizacion:
+    synonyms: ["Horas extraordinarias", "Cotización horas extra", "H. extra (cotiz.)"]
+  irpf:
+    synonyms: ["Retención IRPF", "IRPF", "Retención I.R.P.F."]
+
+# Labels for totals and bases. Same matching rules.
+totals:
+  total_devengado: ["Total devengado", "Total devengos", "A. Total devengado"]
+  total_deducir: ["Total a deducir", "Total deducciones", "B. Total a deducir"]
+  liquido: ["Líquido a percibir", "Líquido total a percibir", "Neto a percibir", "Líquido"]
+
+bases:
+  base_cc: ["Base contingencias comunes", "Base cont. comunes", "B. C. comunes", "Base CC"]
+  base_cp: ["Base contingencias profesionales", "Base AT y EP", "Base cont. profesionales", "Base AT/EP"]
+  base_irpf: ["Base sujeta a retención IRPF", "Base IRPF", "Base retención"]
+  tipo_irpf: ["Tipo IRPF", "% IRPF", "Tipo retención"]

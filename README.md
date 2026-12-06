@@ -13,7 +13,7 @@ Phase 0 (platform) closed: Coolify, Postgres 17, Redis and a hello-world run on 
 ```
 apps/api            FastAPI + Dramatiq worker (Phase 3)
 apps/web            Next.js review UI (Phase 3)
-packages/schemas    payslip schema
+packages/schemas    payslip schema (pydantic v2), rates and concepts loaders
 packages/validation validation engine (the product)
 config/rates        contribution rates per year, with source URLs
 tools/              synthetic payslip generator, ops scripts
@@ -43,6 +43,13 @@ Contribution rates: `config/rates/<year>.yaml`, transcribed from the BOE with th
 
 ```bash
 uv run python tools/rates/verify_rates.py config/rates/2026.yaml
+```
+
+Synthetic payslips (the only test data allowed in this repo):
+
+```bash
+uv run python -m generate_payslips --out out/synthetic --count 20 --seed 42
+# out/synthetic/{native,scan,truth}/ps-NNN.*  + manifest.json  (out/ is git-ignored)
 ```
 
 ## Backups

@@ -4,7 +4,13 @@ version = "0.0.0"
 description = "Local payslip-to-Excel pipeline with arithmetic validation"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "numpy>=2.5.5",
+    "pdfplumber>=0.11.11",
+    "pillow>=13.0.0",
+    "pydantic>=2.14.4",
+    "pypdfium2>=5.15.2",
     "pyyaml>=6.0",
+    "reportlab>=5.1.3",
 ]
 
 [dependency-groups]
@@ -15,8 +21,12 @@ dev = [
     "types-pyyaml>=6.0",
 ]
 
-[tool.uv]
-package = false
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["packages/schemas/doc2sheet_schemas", "tools/generate_payslips"]
 
 [tool.ruff]
 line-length = 110
@@ -26,13 +36,22 @@ target-version = "py312"
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
 ignore = ["S101"]  # assert is how pytest works
 
+[tool.ruff.lint.per-file-ignores]
+# Seeded `random` builds reproducible synthetic data; nothing here is cryptographic.
+"tools/generate_payslips/**" = ["S311"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["tools"]
+files = ["tools", "packages"]
 mypy_path = "tools/rates"
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["reportlab.*", "pdfplumber.*", "pypdfium2.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["tools"]
+testpaths = ["tools", "packages"]
 pythonpath = ["tools/rates"]
 addopts = "-q --import-mode=importlib"

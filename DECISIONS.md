@@ -77,3 +77,11 @@ Single root `pyproject.toml` managed with `uv` (already on the host), `uv.lock` 
 ## 2026-12-06 — 2026 rates from Orden PJC/297/2026, verified mechanically
 
 `config/rates/2026.yaml` is transcribed from BOE-A-2026-7296 (articles cited per value). Amounts and rates are stored as strings and loaded as `Decimal`. `tools/rates/verify_rates.py` downloads the source URL in the YAML and checks every figure appears verbatim in Spanish notation; it caught one derived value (7651.81), now expressed as "over 7651.80" exactly as the BOE words it. IRPF has no table: each payslip's declared tipo is what check 8 verifies.
+
+## 2026-12-06 — Synthetic payslip generator design
+
+- reportlab for native PDFs (owner OK), DejaVu fonts so accents survive in the text layer; pydantic v2 for the schema (owner OK).
+- Four layouts that differ in structure, not just style: classic recibo, side-by-side devengos/deducciones, monospaced compact without thousands separator, coded concepts with "€" suffix and a bases sidebar. One label per concept per employer, drawn from `config/concepts.yaml`, so every synonym is exercised and the extractor cannot learn one wording.
+- Payroll model (synthetic, documented in `payroll.py`): two pagas extra prorated into base_cc, plus transporte cotizable, dietas exempt, horas extra at the "resto" rate, every deduction rounded half-up to the cent. The generator refuses to write a payslip whose §6 arithmetic does not hold exactly.
+- Scans: rendered at 150 dpi, rotated ±2°, gaussian noise, blur, specks, JPEG 55-80; parameters stored per payslip so accuracy can be related to degradation.
+- Seeded and deterministic: `--seed 42` always produces the same 20 payslips.

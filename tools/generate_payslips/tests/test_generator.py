@@ -1,0 +1,127 @@
+from __future__ import annotations
+
+import json
+import random
+from collections import Counter
+from decimal import Decimal
+from pathlib import Path
+
+import pdfplumber
+import pytest
+from doc2sheet_schemas import ContractType, Payslip
+from doc2sheet_schemas.rates import load_rates
+from generate_payslips import identities
+from generate_payslips.__main__ import main
+from generate_payslips.checks import arithmetic_errors
+from generate_payslips.payroll import build_payslip
+from generate_payslips.render import es
+from generate_payslips.scenarios import LAYOUTS, plan
+
+RATES = load_rates(2026)
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_identifiers_have_valid_check_digits(seed: int) -> None:
+    rng = random.Random(seed)
+    assert identities.nif_is_valid(identities.nif(rng))
+    assert identities.mod97_is_valid(identities.naf(rng))
+    assert identities.mod97_is_valid(identities.ccc(rng))
+    cif = identities.cif(rng)
+    assert cif[-1] == identities.cif_control(cif[0], cif[1:8])
+
+
+def test_known_identifier_examples() -> None:
+    assert identities.nif_is_valid("12345678Z")
+    assert not identities.nif_is_valid("12345678A")
+    assert identities.cif_control("B", "1234567") == "4"  # textbook example B12345674
+
+
+@pytest.mark.parametrize("seed", range(25))
+def test_every_generated_payslip_satisfies_the_arithmetic(seed: int) -> None:
+    for item in plan(20, seed, 2026):
+        payslip = build_payslip(item.scenario, RATES)
+        assert arithmetic_errors(payslip, RATES) == [], item.id
+
+
+def test_matrix_covers_every_case_in_the_brief() -> None:
+    items = plan(20, 42, 2026)
+    payslips = {i.id: build_payslip(i.scenario, RATES) for i in items}
+    assert Counter(i.layout for i in items) == dict.fromkeys(LAYOUTS, 5)
+    assert {p.contract_type for p in payslips.values()} == {ContractType.INDEFINIDO, ContractType.TEMPORAL}
+    assert any(p.part_time_hours for p in payslips.values())
+    assert any(p.devengo("horas_extra") for p in payslips.values())
+    assert any(p.deduccion("horas_extra_cotizacion") for p in payslips.values())
+    assert any(p.devengo("paga_extra") for p in payslips.values())
+    concept_sets = {frozenset(d.concept for d in p.devengos) for p in payslips.values()}
+    assert len(concept_sets) >= 6, "concept sets should vary"
+
+
+def test_desempleo_rate_follows_contract_type() -> None:
+    for item in plan(20, 42, 2026):
+        payslip = build_payslip(item.scenario, RATES)
+        desempleo = payslip.deduccion("desempleo")
+        assert desempleo is not None and payslip.contract_type is not None
+        assert desempleo.rate == RATES.desempleo[payslip.contract_type].worker
+
+
+def test_part_time_base_uses_hourly_minimum() -> None:
+    for item in plan(20, 42, 2026):
+        payslip = build_payslip(item.scenario, RATES)
+        if payslip.part_time_hours:
+            hourly = RATES.part_time_min_per_hour[payslip.header.grupo_cotizacion]
+            assert payslip.bases.base_cc >= (payslip.part_time_hours * hourly).quantize(Decimal("0.01"))
+
+
+def test_bases_never_exceed_max_base() -> None:
+    for seed in range(25):
+        for item in plan(20, seed, 2026):
+            b = build_payslip(item.scenario, RATES).bases
+            assert b.base_cc <= RATES.max_base_monthly and b.base_cp <= RATES.max_base_monthly
+
+
+def test_rates_year_mismatch_is_rejected() -> None:
+    item = plan(1, 1, 2027)[0]
+    with pytest.raises(ValueError, match="rates for 2026"):
+        build_payslip(item.scenario, RATES)
+
+
+def test_spanish_number_format() -> None:
+    assert es(Decimal("1234.5")) == "1.234,50"
+    assert es(Decimal("1234.5"), thousands=False) == "1234,50"
+    assert es(Decimal("0.07")) == "0,07"
+
+
+@pytest.fixture(scope="module")
+def batch(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("synthetic")
+    assert main(["--out", str(out), "--count", "8", "--seed", "7"]) == 0
+    return out
+
+
+def test_cli_writes_native_scan_and_truth(batch: Path) -> None:
+    manifest = json.loads((batch / "manifest.json").read_text())
+    assert len(manifest["payslips"]) == 8
+    for entry in manifest["payslips"]:
+        truth = json.loads((batch / "truth" / f"{entry['id']}.json").read_text())
+        Payslip.model_validate(truth["payslip"])  # ground truth round-trips through the schema
+        assert (batch / entry["native"]).stat().st_size > 0
+        assert (batch / entry["scan"]).stat().st_size > 0
+
+
+def test_native_pdf_text_layer_holds_the_key_values(batch: Path) -> None:
+    for truth_file in sorted((batch / "truth").glob("*.json")):
+        truth = json.loads(truth_file.read_text())
+        p = Payslip.model_validate(truth["payslip"])
+        with pdfplumber.open(batch / "native" / f"{truth['id']}.pdf") as pdf:
+            text = pdf.pages[0].extract_text()
+        thousands = truth["layout"] != "compact"
+        for value in (p.total_devengado, p.total_deducir, p.liquido, p.bases.base_cc):
+            assert es(value, thousands) in text, (truth["id"], value)
+        assert p.header.nif in text and p.header.cif in text
+
+
+def test_scan_pdf_has_no_text_layer(batch: Path) -> None:
+    for scan in sorted((batch / "scan").glob("*.pdf")):
+        with pdfplumber.open(scan) as pdf:
+            assert not (pdf.pages[0].extract_text() or "").strip(), scan.name
+            assert pdf.pages[0].images, scan.name

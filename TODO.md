@@ -15,7 +15,8 @@
 - [ ] Owner installs the Mac launchd pull job; first pull verified (untested from here: no SSH from the mini to the Mac)
 
 ## Phase 1 — synthetic payslips, rates, OCR benchmark
-- [ ] Generator in `tools/generate_payslips/` (4+ layouts, native + degraded scans)
+- [x] Generator in `tools/generate_payslips/`: 4 layouts (classic, columns, compact, coded), indefinido/temporal, part time, horas extra, paga extra; native + degraded scans (150 dpi, ±2°, noise, blur, JPEG); ground truth JSON; §6 arithmetic self-checked before writing
+- [ ] Generator models groups 1-7 (monthly) only; daily groups 8-11 and partial months (días < 30) not generated yet: add before Phase 2 tests check 9/10 on them
 - [x] `config/rates/2026.yaml` from Orden PJC/297/2026 (BOE-A-2026-7296); 42 figures verified verbatim by `tools/rates/verify_rates.py`
 - [ ] SMI 2026 (for the AT/EP minimum, art. 2.2) is set by a separate Real Decreto: add with its own BOE source if the generator or a check needs it
 - [ ] `config/rates/2027.yaml` once the 2027 order is published in the BOE
