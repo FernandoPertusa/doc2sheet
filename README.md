@@ -1,0 +1,30 @@
+# Doc2Sheet
+
+Local pipeline that turns Spanish payslips (nóminas) into a reviewed, arithmetically validated Excel workbook. Runs entirely on the mini PC; no document content leaves the machine.
+
+Full scope: [`BUILD-BRIEF.md`](BUILD-BRIEF.md). Working agreement: [`CLAUDE.md`](CLAUDE.md).
+
+## Status
+
+Phase 0 — platform (Docker + Coolify on the mini) in progress.
+
+## Layout (planned)
+
+```
+apps/api            FastAPI + Dramatiq worker (Phase 3)
+apps/web            Next.js review UI (Phase 3)
+packages/schemas    payslip schema
+packages/validation validation engine (the product)
+config/rates        contribution rates per year, with source URLs
+tools/              synthetic payslip generator, ops scripts
+```
+
+## Host
+
+- Mini PC, Ubuntu 24.04 on WSL2 with systemd. Tailscale node `claudia-bot`.
+- Access is Tailscale-only. Nothing is exposed to the LAN or the internet.
+- Port map: see `DECISIONS.md`.
+
+## Setup / run / deploy
+
+To be filled in as each phase lands.
