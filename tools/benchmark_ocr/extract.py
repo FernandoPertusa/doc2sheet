@@ -24,10 +24,12 @@ from decimal import Decimal
 
 from doc2sheet_schemas.concepts import load_concepts, normalize_label
 
-AMOUNT_TOKEN = re.compile(r"\(?(-?)(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})(%?)\)?[€]?")
-DATE = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
-NIF = re.compile(r"\b\d{8}[A-Z]\b")
-CIF = re.compile(r"\b[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J]\b")
+# Amounts: Spanish decimal comma; tolerate one stray OCR mark before (".153,94") and "€"/"." after.
+AMOUNT_TOKEN = re.compile(r"[(.·'\u2019]?(-?)(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})(%?)\)?[€.]?")
+DATE = re.compile(r"(?<!\d)(\d{2})/(\d{2})/(\d{4})(?!\d)")  # OCR glues letters to dates
+# No word boundaries: OCR glues labels to identifiers ("CIFB52924230"); digits around still exclude.
+NIF = re.compile(r"(?<!\d)\d{8}[A-Z](?![0-9a-z])")
+CIF = re.compile(r"[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J](?!\d)")
 NAF = re.compile(r"(?<!\d)\d{12}(?!\d)")
 CCC = re.compile(r"(?<!\d)\d{11}(?!\d)")
 DIAS_LABELS = ("dias", "total dias")
@@ -78,13 +80,14 @@ def tokens_from_boxes(boxes: list[Box], width: float, height: float) -> list[lis
     """Split each box into word tokens (x estimated by character offset), normalise, group into rows."""
     tokens: list[Token] = []
     for b in boxes:
-        words = b.text.split()
+        text = re.sub(r":(?=\S)", ": ", b.text)  # "NIF:10076758K", "DIAS:30" -> label and value tokens
+        words = text.split()
         if not words:
             continue
-        total = len(b.text)
+        total = len(text)
         cursor = 0
         for w in words:
-            at = b.text.find(w, cursor)
+            at = text.find(w, cursor)
             cursor = at + len(w)
             x0 = b.x0 + (b.x1 - b.x0) * at / total
             x1 = b.x0 + (b.x1 - b.x0) * cursor / total
@@ -165,14 +168,20 @@ def _find_labels(row: list[Token], r: int, synonyms: list[tuple[list[str], str, 
     for i, t in enumerate(row):
         if t.amount is None:
             words += [(i, w) for w in t.norm.split()]
+    # Compared without spaces: OCR often drops them ("SAL.BASE", "COMPLEMENTODEPUESTO").
     taken: set[int] = set()
     found: list[Label] = []
     for seq, key, kind in synonyms:
-        n = len(seq)
-        for j in range(len(words) - n + 1):
-            if [w for _, w in words[j : j + n]] == seq and not taken & set(range(j, j + n)):
-                taken |= set(range(j, j + n))
-                first, last = words[j][0], words[j + n - 1][0]
+        target = "".join(seq)
+        for j in range(len(words)):
+            joined, k = "", j
+            while k < len(words) and len(joined) < len(target):
+                joined += words[k][1]
+                k += 1
+            span = set(range(j, k))
+            if joined == target and not taken & span:
+                taken |= span
+                first, last = words[j][0], words[k - 1][0]
                 found.append(Label(key, kind, r, row[first].x0, row[last].x1, first, last))
     return sorted(found, key=lambda lab: lab.x0)
 

@@ -1,0 +1,10 @@
+[project]
+name = "ocr-engine-paddle"
+version = "0.0.0"
+description = "Benchmark runner for PaddleOCR PP-StructureV3 (isolated environment, CPU)"
+# paddlepaddle 3.3.x fails on CPU with oneDNN+PIR (ConvertPirAttribute2RuntimeAttribute, layout model); 3.2.2 works.
+requires-python = ">=3.12,<3.13"
+dependencies = ["paddlepaddle==3.2.2", "paddleocr[doc-parser]>=3.0.2", "pillow>=11"]
+
+[tool.uv]
+package = false
