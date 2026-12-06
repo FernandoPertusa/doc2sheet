@@ -85,3 +85,17 @@ Single root `pyproject.toml` managed with `uv` (already on the host), `uv.lock` 
 - Payroll model (synthetic, documented in `payroll.py`): two pagas extra prorated into base_cc, plus transporte cotizable, dietas exempt, horas extra at the "resto" rate, every deduction rounded half-up to the cent. The generator refuses to write a payslip whose §6 arithmetic does not hold exactly.
 - Scans: rendered at 150 dpi, rotated ±2°, gaussian noise, blur, specks, JPEG 55-80; parameters stored per payslip so accuracy can be related to degradation.
 - Seeded and deterministic: `--seed 42` always produces the same 20 payslips.
+
+## 2026-12-06 — OCR benchmark: interim state (GLM-OCR still running)
+
+Shared layer-2 deskew (projection profile, ≤0.07° error, ~0.1 s/page) and one OCR-noise tolerant positional extractor score every engine; the native path is held at 100% by a regression test. Interim table, 20 scans, s/page includes deskew:
+
+| Path / engine | Field accuracy | Field precision | Payslips 100% | Token recall | s/page |
+|---|---|---|---|---|---|
+| native (layer 1, pdfplumber) | 100.0% | 100.0% | 20/20 | 100.0% | 0.03 |
+| PaddleOCR PP-OCRv5 (OCR only) | 98.9% | 99.6% | 16/20 | 100.0% | 5.81 |
+| SumoOCR tiny | 96.8% | 99.8% | 11/20 | 99.7% | 0.50 |
+| PaddleOCR PP-StructureV3 | 91.0% | 97.7% | 6/20 | 96.0% | 15.12 |
+| GLM-OCR 0.9B | pending | | | | ~225 (1 page) |
+
+Routing: 20/20 native PDFs kept on layer 1, 20/20 scans sent to OCR. paddlepaddle pinned to 3.2.2 (3.3.x fails on CPU with oneDNN+PIR). Engine choice is recorded once GLM-OCR finishes.

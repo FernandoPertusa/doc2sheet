@@ -20,7 +20,12 @@
 - [x] `config/rates/2026.yaml` from Orden PJC/297/2026 (BOE-A-2026-7296); 42 figures verified verbatim by `tools/rates/verify_rates.py`
 - [ ] SMI 2026 (for the AT/EP minimum, art. 2.2) is set by a separate Real Decreto: add with its own BOE source if the generator or a check needs it
 - [ ] `config/rates/2027.yaml` once the 2027 order is published in the BOE
-- [ ] Benchmark SumoOCR tiny / PaddleOCR PP-StructureV3 / GLM-OCR; STOP and report
+- [x] Benchmark native path, SumoOCR tiny, PaddleOCR (PP-OCRv5 and PP-StructureV3): interim table in DECISIONS.md
+- [ ] GLM-OCR run on all 20 pages (background, resumable: `tools/ocr_engines/glm/run.py`, partial results in `out/bench/engines/glm.partial/`); then `uv run python -m benchmark_ocr report`, final table + engine choice in DECISIONS.md, STOP and report
+
+## Next, in this order (owner request 2026-12-06)
+- [ ] Preview page on branch `feat/preview-ui`: minimal FastAPI + one HTML page (Tailwind CDN, no Next.js). Upload a PDF, run the same extraction code (import it, never copy), show extracted fields next to the page image. No queue, no Postgres, no Excel. Running on the mini, reachable over Tailscale; report the URL.
+- [ ] Phase 2: schema, validation engine with the 10 checks of §6, Excel exporter. Add each validation to the preview page as green/amber per field as it lands.
 
 ## Phase 2 — CLI
 ## Phase 3 — API, queue, review web
