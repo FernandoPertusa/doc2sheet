@@ -8,8 +8,10 @@
 - [ ] Postgres 17 and Redis as Coolify-managed services, with memory limits
 - [ ] Coolify reachable over Tailscale
 - [ ] Hello-world deployed from GitHub, reachable over Tailscale
-- [ ] Backup destination agreed with owner
-- [ ] Cron dump of Postgres + Coolify volumes; restore tested
+- [x] Backup destination agreed with owner (`/mnt/c/Backups/doc2sheet` + weekly pull to the Mac)
+- [x] Cron dump of Postgres + `/data/coolify`; restore tested on a real run (coolify-db, 90 tables)
+- [ ] Re-run `test_restore.sh` once the Doc2Sheet Postgres 17 exists (it is picked up automatically)
+- [ ] Owner installs the Mac launchd pull job; first pull verified (untested from here: no SSH from the mini to the Mac)
 
 ## Phase 1 — synthetic payslips, rates, OCR benchmark
 - [ ] Generator in `tools/generate_payslips/` (4+ layouts, native + degraded scans)
@@ -21,4 +23,5 @@
 ## Phase 4 — invoices
 
 ## Tech debt
-- (none yet)
+- `/mnt/c` (drvfs) ignores `chmod`: backups, including Coolify's `.env` inside the tar, are readable by the Windows user and any WSL user. Consider encrypting the archive (e.g. `age`) before Phase 3 holds anything real.
+- Backup scripts are copied to `/usr/local/lib/doc2sheet-ops/` by hand; re-copy after changing them.
