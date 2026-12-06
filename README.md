@@ -52,6 +52,21 @@ uv run python -m generate_payslips --out out/synthetic --count 20 --seed 42
 # out/synthetic/{native,scan,truth}/ps-NNN.*  + manifest.json  (out/ is git-ignored)
 ```
 
+OCR benchmark (Phase 1). Each engine runs in its own uv environment under `tools/ocr_engines/<engine>/`
+and writes `out/bench/engines/<engine>.json`; one shared extractor scores them all:
+
+```bash
+uv run python -m benchmark_ocr render                       # deskewed scan pages -> out/bench/pages
+(cd tools/ocr_engines/sumoocr && uv run python run.py --bench ../../../out/bench)
+(cd tools/ocr_engines/paddle  && uv run python run.py --bench ../../../out/bench --mode ocr)
+(cd tools/ocr_engines/paddle  && uv run python run.py --bench ../../../out/bench)   # PP-StructureV3
+(cd tools/ocr_engines/glm     && uv run python run.py --bench ../../../out/bench)   # ~4 min/page on CPU
+uv run python -m benchmark_ocr report                       # table + out/bench/report.json
+```
+
+GLM-OCR weights are downloaded once, pinned by revision (see `tools/ocr_engines/glm/run.py`); inference
+runs with `HF_HUB_OFFLINE=1`.
+
 ## Backups
 
 Scripts in `tools/ops/`, installed to `/usr/local/lib/doc2sheet-ops/` so a branch checkout never breaks the cron job:
