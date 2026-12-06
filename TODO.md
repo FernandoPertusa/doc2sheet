@@ -20,8 +20,9 @@
 
 ## Phase 2 — CLI
 ## Phase 3 — API, queue, review web
+- [ ] **Before Phase 3 starts:** encrypt backup archives with `age` in `backup.sh` (public key on the mini, private key off the mini), and make `test_restore.sh` decrypt first. `/mnt/c` ignores `chmod`, so Coolify's `.env` in the tar is readable by the Windows user today.
 ## Phase 4 — invoices
 
 ## Tech debt
-- `/mnt/c` (drvfs) ignores `chmod`: backups, including Coolify's `.env` inside the tar, are readable by the Windows user and any WSL user. Consider encrypting the archive (e.g. `age`) before Phase 3 holds anything real.
+- `/mnt/c` (drvfs) ignores `chmod`: backups, including Coolify's `.env` inside the tar, are readable by the Windows user and any WSL user. Fix scheduled before Phase 3 (`age`, see above).
 - Backup scripts are copied to `/usr/local/lib/doc2sheet-ops/` by hand; re-copy after changing them.

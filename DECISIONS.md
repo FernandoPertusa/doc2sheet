@@ -43,3 +43,7 @@ Acceptance uses `coollabsio/coolify-examples`, so nothing is pushed yet. GitHub 
 ## 2026-12-06 — Backups: `/mnt/c/Backups/doc2sheet` + weekly pull to the Mac
 
 Nightly dumps of every Postgres container plus a tar of `/data/coolify`, 14 days kept. `/mnt/c` is a separate volume on the same NVMe: it survives a broken WSL vhdx or distro reset, not a disk failure, hence a weekly off-machine copy. The Mac pulls over Tailscale (launchd), so the mini holds no credentials to the Mac. Redis is not backed up: it only holds the job queue.
+
+## 2026-12-06 — Backups will be encrypted with `age` before Phase 3
+
+`/mnt/c` (drvfs) ignores Unix permissions, so the Coolify `.env` inside the nightly tar is readable from Windows. Acceptable while the platform holds only synthetic data; encryption lands before Phase 3. Owner approved.
