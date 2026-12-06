@@ -1,4 +1,4 @@
-"""Long-lived PP-OCRv5 worker for the app: JSON lines on stdin/stdout.
+"""Long-lived PP-OCRv6 medium worker for the app: JSON lines on stdin/stdout.
 
 Runs in this folder's environment because paddleocr 3.8 needs numpy < 2.4 and the root project
 does not (see DECISIONS.md). The model loads once; each request is one image path.

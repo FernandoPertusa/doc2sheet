@@ -6,14 +6,16 @@ Full scope: [`BUILD-BRIEF.md`](BUILD-BRIEF.md). Working agreement: [`CLAUDE.md`]
 
 ## Status
 
-Phase 0 (platform) closed: Coolify, Postgres 17, Redis and a hello-world run on the mini. Phase 1 (synthetic payslips, rates, OCR benchmark) closed: layer-2 OCR engine is PaddleOCR PP-OCRv5 (see DECISIONS.md).
+Phase 0 (platform) closed: Coolify, Postgres 17, Redis and a hello-world run on the mini. Phase 1 (synthetic payslips, rates, OCR benchmark) closed: layer-2 OCR engine is PaddleOCR PP-OCRv6 medium (see DECISIONS.md).
 
 ## Layout (planned)
 
 ```
+apps/preview        provisional preview page (FastAPI + one HTML page), until Phase 3
 apps/api            FastAPI + Dramatiq worker (Phase 3)
 apps/web            Next.js review UI (Phase 3)
-packages/schemas    payslip schema (pydantic v2), rates and concepts loaders
+packages/schemas    payslip schema (pydantic v2), rates, concepts, identifier check digits
+packages/extraction PDF -> fields: native text layer, deskew + OCR worker client, positional extractor
 packages/validation validation engine (the product)
 config/rates        contribution rates per year, with source URLs
 tools/              synthetic payslip generator, ops scripts
@@ -66,6 +68,16 @@ uv run python -m benchmark_ocr report                       # table + out/bench/
 
 GLM-OCR weights are downloaded once, pinned by revision (see `tools/ocr_engines/glm/run.py`); inference
 runs with `HF_HUB_OFFLINE=1`.
+
+Preview page (provisional): upload a PDF, see the extracted fields next to the page image. Tailscale only.
+
+```bash
+(cd tools/ocr_engines/paddle && uv sync)          # OCR worker environment (separate: numpy pin)
+uv run uvicorn doc2sheet_preview.app:app --host 127.0.0.1 --port 8090   # local run
+# On the mini it runs as a service: http://claudia-bot.tail2b4d3d.ts.net:8090
+sudo cp deploy/doc2sheet-preview.service /etc/systemd/system/ && sudo systemctl daemon-reload
+sudo systemctl enable --now doc2sheet-preview      # restart it after switching branches
+```
 
 ## Backups
 

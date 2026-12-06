@@ -1,4 +1,4 @@
-"""Client for the PP-OCRv5 worker (tools/ocr_engines/paddle/worker.py), which runs in its own uv
+"""Client for the PP-OCRv6 medium worker (tools/ocr_engines/paddle/worker.py), which runs in its own uv
 environment: paddleocr 3.8 needs numpy < 2.4, the root project does not (see DECISIONS.md).
 
 One long-lived subprocess, model loaded once, JSON lines over stdin/stdout. Calls are serialised

@@ -1,7 +1,7 @@
 """One PDF in, extracted fields out: the entry point shared by the preview page and Phase 2.
 
 Layer 1: a PDF with a usable text layer is read natively (pdfplumber words with positions).
-Layer 2: otherwise the page is rendered, deskewed and sent to OCR (PP-OCRv5, chosen by the benchmark).
+Layer 2: otherwise the page is rendered, deskewed and sent to OCR (PP-OCRv6 medium, chosen by the benchmark).
 Both feed the same positional extractor. Only the first page is read (one payslip per PDF for now).
 """
 

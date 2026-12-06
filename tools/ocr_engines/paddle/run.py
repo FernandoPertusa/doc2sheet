@@ -40,7 +40,7 @@ def main() -> None:
         "--mode",
         choices=("structure", "ocr"),
         default="structure",
-        help="structure: full PP-StructureV3; ocr: PP-OCRv5 text lines only (no layout/tables)",
+        help="structure: full PP-StructureV3; ocr: PP-OCRv6 medium text lines only (no layout/tables)",
     )
     args = parser.parse_args()
 
@@ -84,9 +84,15 @@ def main() -> None:
     (args.bench / "engines" / "paddle.json").write_text(json.dumps(result, ensure_ascii=False, default=float))
 
 
-# PP-OCRv5 detection + recognition only. The layer-2 engine chosen by the benchmark; worker.py
-# (used by the app) imports these so production and benchmark run the same configuration.
+# Detection + recognition only. The layer-2 engine chosen by the benchmark; worker.py (used by the
+# app) imports these so production and benchmark run the same configuration. Model names pinned:
+# paddleocr 3.8's default is PP-OCRv6 medium, and a library upgrade must not swap it silently.
+OCR_MODELS = {
+    "text_detection_model_name": "PP-OCRv6_medium_det",
+    "text_recognition_model_name": "PP-OCRv6_medium_rec",
+}
 OCR_SETTINGS = {
+    **OCR_MODELS,
     "use_doc_orientation_classify": False,
     "use_doc_unwarping": False,
     "use_textline_orientation": False,
@@ -101,7 +107,7 @@ def ocr_boxes(res: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def run_ocr_only(bench: Path) -> None:
-    """PP-OCRv5 detection + recognition only: Paddle's OCR quality without the layout/table cost."""
+    """PP-OCRv6 medium detection + recognition only: Paddle's OCR without the layout/table cost."""
     settings = OCR_SETTINGS
     ocr = PaddleOCR(**settings)
     pages = sorted((bench / "pages").glob("*.png"))
@@ -125,7 +131,7 @@ def run_ocr_only(bench: Path) -> None:
         )
         print(f"{path.stem}: {seconds:.2f}s, {len(boxes)} lines", flush=True)
     result = {
-        "engine": "PaddleOCR PP-OCRv5 (OCR only)",
+        "engine": "PaddleOCR PP-OCRv6 medium (OCR only)",
         "version": f"paddleocr {version('paddleocr')}, paddlepaddle {version('paddlepaddle')}",
         "threads": None,
         "notes": f"CPU, library default threads; settings {settings}",

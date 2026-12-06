@@ -107,3 +107,9 @@ def test_routing_keeps_native_and_sends_scans_to_ocr(batch: Path) -> None:
     for pdf in sorted((batch / "native").glob("*.pdf")):
         assert read_native(pdf).has_text_layer, pdf.name
         assert not read_native(batch / "scan" / pdf.name).has_text_layer, pdf.name
+
+
+def test_nif_glued_to_cif_is_rejected_by_check_letter() -> None:
+    text = "CIFB16945222CCC25466362317\nNIF: 10076758K"
+    f = extract(tokens_from_text(text)).fields
+    assert f["nif"] == "10076758K" and f["cif"] == "B16945222"

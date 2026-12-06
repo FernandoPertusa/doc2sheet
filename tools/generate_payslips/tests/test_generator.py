@@ -9,6 +9,7 @@ from pathlib import Path
 import pdfplumber
 import pytest
 from doc2sheet_schemas import ContractType, Payslip
+from doc2sheet_schemas.identifiers import cif_control, mod97_is_valid, nif_is_valid
 from doc2sheet_schemas.rates import load_rates
 from generate_payslips import identities
 from generate_payslips.__main__ import main
@@ -23,17 +24,17 @@ RATES = load_rates(2026)
 @pytest.mark.parametrize("seed", range(10))
 def test_identifiers_have_valid_check_digits(seed: int) -> None:
     rng = random.Random(seed)
-    assert identities.nif_is_valid(identities.nif(rng))
-    assert identities.mod97_is_valid(identities.naf(rng))
-    assert identities.mod97_is_valid(identities.ccc(rng))
+    assert nif_is_valid(identities.nif(rng))
+    assert mod97_is_valid(identities.naf(rng))
+    assert mod97_is_valid(identities.ccc(rng))
     cif = identities.cif(rng)
-    assert cif[-1] == identities.cif_control(cif[0], cif[1:8])
+    assert cif[-1] == cif_control(cif[0], cif[1:8])
 
 
 def test_known_identifier_examples() -> None:
-    assert identities.nif_is_valid("12345678Z")
-    assert not identities.nif_is_valid("12345678A")
-    assert identities.cif_control("B", "1234567") == "4"  # textbook example B12345674
+    assert nif_is_valid("12345678Z")
+    assert not nif_is_valid("12345678A")
+    assert cif_control("B", "1234567") == "4"  # textbook example B12345674
 
 
 @pytest.mark.parametrize("seed", range(25))

@@ -85,3 +85,13 @@ def test_synonyms_are_unambiguous_within_a_section() -> None:
             for s in synonyms:
                 key = normalize_label(s)
                 assert seen.setdefault(key, concept) == concept, f"{s!r} maps to {seen[key]} and {concept}"
+
+
+def test_identifier_check_digits() -> None:
+    from doc2sheet_schemas.identifiers import cif_is_valid, mod97_is_valid, nif_is_valid
+
+    assert nif_is_valid("10076758K") and not nif_is_valid("16945222C")
+    assert cif_is_valid("B16945222") and not cif_is_valid("B16945223")
+    assert cif_is_valid("Q1234567D") and not cif_is_valid("Q12345670")  # letter control for Q
+    assert mod97_is_valid("25466362317") and not mod97_is_valid("25466362318")
+    assert not mod97_is_valid("12a4567")

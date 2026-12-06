@@ -23,6 +23,7 @@ from datetime import date
 from decimal import Decimal
 
 from doc2sheet_schemas.concepts import load_concepts, normalize_label
+from doc2sheet_schemas.identifiers import cif_is_valid, mod97_is_valid, nif_is_valid
 
 # Amounts: Spanish decimal comma; tolerate one stray OCR mark before (".153,94") and "€"/"." after.
 AMOUNT_TOKEN = re.compile(r"[(.·'\u2019]?(-?)(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})(%?)\)?[€.]?")
@@ -263,10 +264,18 @@ def _amount_columns(rows: list[list[Token]], concept_labels: list[Label]) -> Cou
 
 def _ids(page: str, out: Extracted) -> None:
     compact = re.sub(r"(?<=\d) (?=\d)", "", page)  # OCR often splits long digit runs
-    for key, pattern in (("nif", NIF), ("cif", CIF), ("naf", NAF), ("ccc", CCC)):
-        found = pattern.search(compact)
-        if found:
-            out.fields[key] = found.group(0)
+    # Prefer the first match whose check digits hold: OCR glues neighbours ("CIFB16945222CCC…" contains
+    # an NIF-shaped "16945222C"). With none valid, keep the first match so validation can flag it.
+    checks = (
+        ("nif", NIF, nif_is_valid),
+        ("cif", CIF, cif_is_valid),
+        ("naf", NAF, mod97_is_valid),
+        ("ccc", CCC, mod97_is_valid),
+    )
+    for key, pattern, valid in checks:
+        matches = [m.group(0) for m in pattern.finditer(compact)]
+        if matches:
+            out.fields[key] = next((m for m in matches if valid(m)), matches[0])
     dates = []
     for d, m, y in DATE.findall(page):
         try:

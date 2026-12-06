@@ -20,13 +20,14 @@
 - [x] `config/rates/2026.yaml` from Orden PJC/297/2026 (BOE-A-2026-7296); 42 figures verified verbatim by `tools/rates/verify_rates.py`
 - [ ] SMI 2026 (for the AT/EP minimum, art. 2.2) is set by a separate Real Decreto: add with its own BOE source if the generator or a check needs it
 - [ ] `config/rates/2027.yaml` once the 2027 order is published in the BOE
-- [x] Benchmark native path, SumoOCR tiny, PaddleOCR (PP-OCRv5 and PP-StructureV3): interim table in DECISIONS.md
-- [x] GLM-OCR on all 20 pages; final table and engine choice (PP-OCRv5) in DECISIONS.md
+- [x] Benchmark native path, SumoOCR tiny, PaddleOCR (PP-OCRv6 medium and PP-StructureV3): interim table in DECISIONS.md
+- [x] GLM-OCR on all 20 pages; final table and engine choice (PP-OCRv6 medium) in DECISIONS.md
 - [ ] Measure the real native/scan share on the owner's own files (decides how much OCR speed matters)
-- [ ] Optional cascade SumoOCR → PP-OCRv5 fallback, triggered by failed §6 checks (after Phase 2)
+- [ ] Optional cascade SumoOCR → PP-OCRv6 medium fallback, triggered by failed §6 checks (after Phase 2)
 
 ## Next, in this order (owner request 2026-12-06)
-- [ ] Preview page on branch `feat/preview-ui`: minimal FastAPI + one HTML page (Tailwind CDN, no Next.js). Upload a PDF, run the same extraction code (import it, never copy), show extracted fields next to the page image. No queue, no Postgres, no Excel. Running on the mini, reachable over Tailscale; report the URL.
+- [x] Preview page on branch `feat/preview-ui` (`apps/preview`), running as `doc2sheet-preview.service` at `http://claudia-bot.tail2b4d3d.ts.net:8090`
+- [ ] Preview: multi-page PDFs (only page 1 is read today)
 - [ ] Phase 2: schema, validation engine with the 10 checks of §6, Excel exporter. Add each validation to the preview page as green/amber per field as it lands.
 
 ## Phase 2 — CLI
@@ -38,3 +39,5 @@
 - `/mnt/c` (drvfs) ignores `chmod`: backups, including Coolify's `.env` inside the tar, are readable by the Windows user and any WSL user. Fix scheduled before Phase 3 (`age`, see above).
 - Backup file names use the container name, which for Coolify-managed DBs is the resource UUID (`pg-1hms9wuhevvwjkohrdttwcyr.*` = `doc2sheet-db`). Readable enough for now; map to resource names if more DBs appear.
 - Backup scripts are copied to `/usr/local/lib/doc2sheet-ops/` by hand; re-copy after changing them.
+- The preview service runs from the git working tree, so it serves whatever branch is checked out. Fine while provisional; Phase 3 deploys through Coolify.
+- Extractor unit tests still live in `tools/benchmark_ocr/tests/test_extract.py` (they use the benchmark scorer for the native regression test); move the pure extractor tests to `packages/extraction` when Phase 2 touches them.

@@ -21,6 +21,7 @@ Per working agreement: commit locally, push only when the owner asks.
 | 80 | Coolify proxy (Traefik) `http` entrypoint | free, not used by `tailscale serve` |
 | 8443 (tcp+udp) | Coolify proxy (Traefik) `https` entrypoint | remapped from 443 |
 | 8080 | Traefik internal API | published by default, dashboard disabled (`api.insecure=false`) |
+| 8090 (tailnet IP only) | `doc2sheet-preview.service` (provisional preview page) | added 2026-12-06; not a Docker port, no DNAT |
 
 Why Traefik must not publish 443: Docker adds `PREROUTING -m addrtype --dst-type LOCAL -j DOCKER` DNAT rules, which match the Tailscale IP too, so a published 443 would take over `tailscale serve`'s traffic for `claudia-panel`. The remap lives in Coolify's proxy configuration (Servers → localhost → Proxy), which is the source of truth; the generated `/data/coolify/proxy/docker-compose.yml` is overwritten from it.
 
@@ -86,23 +87,32 @@ Single root `pyproject.toml` managed with `uv` (already on the host), `uv.lock` 
 - Scans: rendered at 150 dpi, rotated ±2°, gaussian noise, blur, specks, JPEG 55-80; parameters stored per payslip so accuracy can be related to degradation.
 - Seeded and deterministic: `--seed 42` always produces the same 20 payslips.
 
-## 2026-12-06 — OCR benchmark result and engine choice: PaddleOCR PP-OCRv5
+## 2026-12-06 — OCR benchmark result and engine choice: PaddleOCR PP-OCRv6 medium
 
 Setup: 20 synthetic payslips (4 layouts × 5 situations, seed 42), each as native PDF and degraded scan (150 dpi, ±2°, noise, blur, JPEG). Shared layer-2 deskew (projection profile, ≤0.07° error, ~0.1 s/page, included in s/page). One positional extractor scores every engine, so differences are OCR quality; the native path is held at 100% by a regression test. CPU only (Ryzen, 8 threads, WSL), median s/page after warm-up.
 
 | Path / engine | Field accuracy | Field precision | Payslips 100% | Token recall | s/page |
 |---|---|---|---|---|---|
 | native (layer 1, pdfplumber) | 100.0% | 100.0% | 20/20 | 100.0% | 0.03 |
-| **PaddleOCR PP-OCRv5 (OCR only)** | **98.9%** | 99.6% | **16/20** | 100.0% | 5.81 |
+| **PaddleOCR PP-OCRv6 medium (OCR only)** | **99.1%** | 99.8% | **17/20** | 100.0% | 5.83 |
 | SumoOCR tiny | 96.8% | 99.8% | 11/20 | 99.7% | 0.50 |
 | GLM-OCR 0.9B | 93.3% | 94.8% | 7/20 | 98.7% | 201.31 |
-| PaddleOCR PP-StructureV3 | 91.0% | 97.7% | 6/20 | 96.0% | 15.12 |
+| PaddleOCR PP-StructureV3 | 91.4% | 98.2% | 6/20 | 96.0% | 15.12 |
 
 - Field accuracy = correct / all expected fields; precision = correct / fields extracted (a wrong value is worse than a missing one: missing goes to review, wrong may not).
 - Routing: 20/20 native PDFs kept on layer 1, 20/20 scans sent to OCR. With synthetic data the native/scan mix is set by the generator; the real share of payslips that skip OCR must be measured on the owner's actual files.
-- **Choice: PP-OCRv5 (detection + recognition, no layout/table models)** for layer 2. Best accuracy and the most fully-correct payslips; 5.8 s/page is acceptable for a local batch (100 scans ≈ 10 min), and native PDFs never pay it.
+- **Choice: PaddleOCR PP-OCRv6 medium (detection + recognition, no layout/table models)** for layer 2. Best accuracy and the most fully-correct payslips; 5.8 s/page is acceptable for a local batch (100 scans ≈ 10 min), and native PDFs never pay it.
 - SumoOCR tiny is the runner-up: 12× faster, same precision, but 5 more payslips with a gap. Candidate for a later cascade (Sumo first, Paddle when validation fails) once the §6 checks exist to trigger the fallback; not built now.
 - PP-StructureV3 is slower and worse: its layout/table stages reorder and split text. Not needed for the extractor.
 - GLM-OCR reads well (98.7% token recall) but returns text without boxes, so the extractor cannot tell base / tipo / importe columns apart in the classic layout; and at ~200 s/page on CPU it is out regardless.
 - Scan precision is above 90% for every engine: no reason to rethink the cascade.
+- Correction (same day): first recorded as "PP-OCRv5". paddleocr 3.8.0 loads PP-OCRv6 medium by default, which is what was measured; the model names are now pinned in `tools/ocr_engines/paddle/run.py`. Table re-run after the extractor started checking NIF/CIF/NAF/CCC check digits (an NIF-shaped run inside a glued CIF was being picked); all engines re-scored with it.
 - paddlepaddle pinned to 3.2.2: 3.3.x fails on CPU with oneDNN+PIR. PaddleOCR/PaddleX audited: no telemetry or upload calls; network only to download model weights.
+
+## 2026-12-06 — Provisional preview page
+
+- Owner request: a page to try extraction before Phase 3. FastAPI + one HTML page (Tailwind via CDN), no Next.js, no queue, no Postgres, no Excel. Lives in `apps/preview`, removed or absorbed when Phase 3's review UI exists.
+- One extraction path: `doc2sheet_extraction.pipeline.extract_pdf` (moved, not copied, from the benchmark). The benchmark, the page and Phase 2 all import it.
+- PaddleOCR stays in its own uv environment (`tools/ocr_engines/paddle`): the benchmarked paddleocr 3.8.0 needs numpy < 2.4 and the root project needs numpy ≥ 2.5. Resolving it into the root env silently picked paddleocr 3.4.1, an unmeasured version, so it was not forced. The app drives one long-lived worker over JSON lines (model loaded once, restarted if it dies); the worker redirects fd 1 to stderr because Paddle prints from C++.
+- systemd unit (`deploy/doc2sheet-preview.service`), bound to the tailnet IP on 8090, so it is not reachable from the LAN and does not touch `tailscale serve` on 443. Runs from the working tree (serves the checked-out branch). Uploads live in a temp dir for the request only; access log off.
+- Identifier check digits (NIF, CIF, NAF/CCC mod 97) moved from the generator to `doc2sheet_schemas.identifiers`, shared by generator, extractor and (next) validation.
