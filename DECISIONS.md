@@ -69,3 +69,11 @@ A freshly created app database has no tables, so "manifest lists no tables" was 
 ## 2026-12-06 — Phase 0 closed
 
 Acceptance met: hello-world deployed from GitHub and opened from the Mac over Tailscale; a real backup restored and verified by `test_restore.sh`. The empty "My first project" created by onboarding was deleted with the owner's OK (the only `DELETE` call so far).
+
+## 2026-12-06 — Python tooling: uv, one root project
+
+Single root `pyproject.toml` managed with `uv` (already on the host), `uv.lock` committed. ruff + mypy strict + pytest per the working agreement. Packages (`packages/schemas`, `packages/validation`, generator) are added as directories under the same project until there is a reason to split into a uv workspace.
+
+## 2026-12-06 — 2026 rates from Orden PJC/297/2026, verified mechanically
+
+`config/rates/2026.yaml` is transcribed from BOE-A-2026-7296 (articles cited per value). Amounts and rates are stored as strings and loaded as `Decimal`. `tools/rates/verify_rates.py` downloads the source URL in the YAML and checks every figure appears verbatim in Spanish notation; it caught one derived value (7651.81), now expressed as "over 7651.80" exactly as the BOE words it. IRPF has no table: each payslip's declared tipo is what check 8 verifies.

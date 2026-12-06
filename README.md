@@ -30,7 +30,20 @@ tools/              synthetic payslip generator, ops scripts
 
 ## Setup / run / deploy
 
-To be filled in as each phase lands.
+Python 3.12 with [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv sync                      # create .venv with runtime + dev dependencies
+uv run ruff check . && uv run ruff format --check .
+uv run mypy
+uv run pytest
+```
+
+Contribution rates: `config/rates/<year>.yaml`, transcribed from the BOE with the source URL inside. Verify every figure against the official text:
+
+```bash
+uv run python tools/rates/verify_rates.py config/rates/2026.yaml
+```
 
 ## Backups
 
@@ -52,5 +65,5 @@ Off-machine copy (Mac, weekly pull over Tailscale):
 # on the Mac
 install -m 0755 tools/ops/mac/pull-backups.sh ~/bin/doc2sheet-pull-backups.sh
 cp tools/ops/mac/com.doc2sheet.pull-backups.plist ~/Library/LaunchAgents/
-launchctl load ~/Library/LaunchAgents/com.doc2sheet.pull-backups.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.doc2sheet.pull-backups.plist
 ```

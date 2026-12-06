@@ -1,0 +1,88 @@
+# Spanish Social Security contribution rates and bases for 2026, Régimen General.
+#
+# Source: Orden PJC/297/2026, de 30 de marzo (BOE-A-2026-7296, BOE 31-03-2026),
+#   https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-7296
+#   PDF: https://www.boe.es/boe/dias/2026/03/31/pdfs/BOE-A-2026-7296.pdf
+# Effective from 2026-01-01. Figures transcribed from the official text, article cited per value.
+# Never edit from memory or from an LLM: re-check against the BOE text.
+#
+# Conventions:
+#   - Amounts and rates are strings, to be loaded as Decimal (never float).
+#   - Rates are percentages. `worker` is the share deducted on the payslip; `employer` is informative.
+
+year: 2026
+source:
+  title: "Orden PJC/297/2026, de 30 de marzo"
+  boe_id: BOE-A-2026-7296
+  url: https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-7296
+  retrieved: 2026-12-06
+
+# Art. 2.1 — tope máximo for every base (CC, AT/EP, desempleo, FOGASA, FP).
+max_base_monthly: "5101.20"
+
+# Art. 2.2 — tope mínimo AT/EP: SMI + 1/6, never below this floor.
+# The SMI itself is set elsewhere (not in this order) and is not captured here.
+min_base_atep_floor_monthly: "1424.40"
+
+# Art. 3 — bases mínimas y máximas por contingencias comunes, per grupo de cotización.
+# Groups 1–7 are monthly; groups 8–11 are daily.
+contribution_groups:
+  1:  {label: "Ingenieros y Licenciados. Personal de alta dirección", period: month, min: "1989.30", max: "5101.20"}
+  2:  {label: "Ingenieros Técnicos, Peritos y Ayudantes Titulados",    period: month, min: "1649.70", max: "5101.20"}
+  3:  {label: "Jefes Administrativos y de Taller",                      period: month, min: "1435.20", max: "5101.20"}
+  4:  {label: "Ayudantes no Titulados",                                 period: month, min: "1424.40", max: "5101.20"}
+  5:  {label: "Oficiales Administrativos",                              period: month, min: "1424.40", max: "5101.20"}
+  6:  {label: "Subalternos",                                            period: month, min: "1424.40", max: "5101.20"}
+  7:  {label: "Auxiliares Administrativos",                             period: month, min: "1424.40", max: "5101.20"}
+  8:  {label: "Oficiales de primera y segunda",                         period: day,   min: "47.48",   max: "170.04"}
+  9:  {label: "Oficiales de tercera y Especialistas",                   period: day,   min: "47.48",   max: "170.04"}
+  10: {label: "Peones",                                                 period: day,   min: "47.48",   max: "170.04"}
+  11: {label: "Menores de dieciocho años",                              period: day,   min: "47.48",   max: "170.04"}
+
+# Art. 39.1 — part-time: minimum CC base per hour worked (monthly min = hours × this).
+part_time_min_base_per_hour:
+  1: "11.98"
+  2: "9.94"
+  3: "8.65"
+  4: "8.58"
+  5: "8.58"
+  6: "8.58"
+  7: "8.58"
+  8: "8.58"
+  9: "8.58"
+  10: "8.58"
+  11: "8.58"
+
+rates:
+  # Art. 4.a — contingencias comunes, on base_cc.
+  contingencias_comunes: {total: "28.30", employer: "23.60", worker: "4.70"}
+
+  # Art. 16 — Mecanismo de Equidad Intergeneracional, on base_cc.
+  mei: {total: "0.90", employer: "0.75", worker: "0.15"}
+
+  # Art. 33.2.a — desempleo, on base_cp (= AT/EP base, art. 33.1). Depends on contract type.
+  desempleo:
+    indefinido: {total: "7.05", employer: "5.50", worker: "1.55"}   # 33.2.a.1.º (incl. part-time indefinido, fijo discontinuo)
+    temporal:   {total: "8.30", employer: "6.70", worker: "1.60"}   # 33.2.a.2.º (duración determinada, full or part time)
+
+  # Art. 33.2.b — FOGASA, employer only.
+  fogasa: {total: "0.20", employer: "0.20", worker: "0.00"}
+
+  # Art. 33.2.c — formación profesional, on base_cp.
+  formacion_profesional: {total: "0.70", employer: "0.60", worker: "0.10"}
+
+  # Art. 5 — horas extraordinarias, additional contribution on their amount.
+  horas_extra:
+    fuerza_mayor: {total: "14.00", employer: "12.00", worker: "2.00"}
+    resto:        {total: "28.30", employer: "23.60", worker: "4.70"}
+
+# Art. 17 — cotización adicional de solidaridad, on monthly pay above the max base.
+# Each bracket applies to the part of pay strictly over `over` and up to `up_to` (null = no cap).
+# BOE wording: "entre 5.101,21 y 5.611,32", "entre 5.611,33 y 7.651,80", "que supere los 7.651,80".
+solidarity:
+  - {over: "5101.20", up_to: "5611.32", total: "1.15", employer: "0.96", worker: "0.19"}
+  - {over: "5611.32", up_to: "7651.80", total: "1.25", employer: "1.04", worker: "0.21"}
+  - {over: "7651.80", up_to: null,      total: "1.46", employer: "1.22", worker: "0.24"}
+
+# IRPF has no fixed rate here: each payslip declares its own tipo, and check 8 (§6) verifies
+# retención = base_irpf × tipo declarado.

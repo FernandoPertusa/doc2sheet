@@ -16,7 +16,9 @@
 
 ## Phase 1 — synthetic payslips, rates, OCR benchmark
 - [ ] Generator in `tools/generate_payslips/` (4+ layouts, native + degraded scans)
-- [ ] `config/rates/<year>.yaml` from official sources, with URLs
+- [x] `config/rates/2026.yaml` from Orden PJC/297/2026 (BOE-A-2026-7296); 42 figures verified verbatim by `tools/rates/verify_rates.py`
+- [ ] SMI 2026 (for the AT/EP minimum, art. 2.2) is set by a separate Real Decreto: add with its own BOE source if the generator or a check needs it
+- [ ] `config/rates/2027.yaml` once the 2027 order is published in the BOE
 - [ ] Benchmark SumoOCR tiny / PaddleOCR PP-StructureV3 / GLM-OCR; STOP and report
 
 ## Phase 2 — CLI
