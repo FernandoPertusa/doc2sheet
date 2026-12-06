@@ -38,7 +38,7 @@ def estimate_skew(image: Image.Image) -> float:
 
 def deskew(image: Image.Image) -> tuple[Image.Image, float]:
     angle = estimate_skew(image)
-    if abs(angle) < FINE_STEP:
+    if abs(angle) <= FINE_STEP:  # ±0.05° is half a pixel across the page: not worth resampling
         return image, 0.0
     fill = 255 if image.mode == "L" else (255, 255, 255)
     return image.rotate(angle, resample=Image.Resampling.BICUBIC, fillcolor=fill), angle

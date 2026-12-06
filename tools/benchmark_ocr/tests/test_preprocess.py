@@ -13,7 +13,8 @@ def page(tmp_path_factory: pytest.TempPathFactory) -> Image.Image:
     assert generate(["--out", str(out), "--count", "1", "--seed", "3"]) == 0
     pdf = pdfium.PdfDocument(str(next((out / "native").glob("*.pdf"))))
     try:
-        return pdf[0].render(scale=150 / 72, grayscale=True).to_pil()
+        image: Image.Image = pdf[0].render(scale=150 / 72, grayscale=True).to_pil()
+        return image
     finally:
         pdf.close()
 
