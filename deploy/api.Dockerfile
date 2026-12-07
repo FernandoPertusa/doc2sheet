@@ -8,7 +8,8 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /uvx /usr/local/bin/
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libgomp1 libgl1 libglib2.0-0 \
  && rm -rf /var/lib/apt/lists/* \
- && useradd --create-home --uid 1000 app
+ && useradd --create-home --uid 1000 app \
+ && mkdir /data && chown app:app /data  # a new named volume inherits this owner
 
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_NO_CACHE=1 \
     PYTHONUNBUFFERED=1 PATH=/app/.venv/bin:$PATH \

@@ -27,7 +27,11 @@ export default function BatchesPage() {
       setBusy(`Creating batch for ${files.length} PDFs…`);
       const batch = await api.createBatch("");
       const failed = await uploadAll(batch.id, files, (done) => setBusy(`Uploading ${done} / ${files.length}…`));
-      if (failed) setError(`${failed} file(s) could not be uploaded.`);
+      if (failed === files.length) {
+        setError("No file could be uploaded. Nothing was queued.");
+        setBusy(null);
+        return;
+      }
       router.push(`/batches/${batch.id}`);
     } catch (e) {
       setError((e as Error).message);
