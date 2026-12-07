@@ -9,14 +9,15 @@ from pathlib import Path
 import pdfplumber
 import pytest
 from doc2sheet_schemas import ContractType, Payslip
+from doc2sheet_schemas.concepts import load_concepts
 from doc2sheet_schemas.identifiers import cif_control, mod97_is_valid, nif_is_valid
 from doc2sheet_schemas.rates import load_rates
 from generate_payslips import identities
 from generate_payslips.__main__ import main
 from generate_payslips.checks import arithmetic_errors
-from generate_payslips.payroll import build_payslip
-from generate_payslips.render import es
-from generate_payslips.scenarios import LAYOUTS, plan
+from generate_payslips.payroll import build_payslip, pct
+from generate_payslips.render import es, rate
+from generate_payslips.scenarios import ALL_LAYOUTS, LAYOUTS, plan
 
 RATES = load_rates(2026)
 
@@ -95,13 +96,14 @@ def test_spanish_number_format() -> None:
 @pytest.fixture(scope="module")
 def batch(tmp_path_factory: pytest.TempPathFactory) -> Path:
     out = tmp_path_factory.mktemp("synthetic")
-    assert main(["--out", str(out), "--count", "8", "--seed", "7"]) == 0
+    assert main(["--out", str(out), "--count", "12", "--seed", "7", "--layouts", "all"]) == 0
     return out
 
 
 def test_cli_writes_native_scan_and_truth(batch: Path) -> None:
     manifest = json.loads((batch / "manifest.json").read_text())
-    assert len(manifest["payslips"]) == 8
+    assert len(manifest["payslips"]) == 12
+    assert Counter(e["layout"] for e in manifest["payslips"]) == dict.fromkeys(ALL_LAYOUTS, 2)
     for entry in manifest["payslips"]:
         truth = json.loads((batch / "truth" / f"{entry['id']}.json").read_text())
         Payslip.model_validate(truth["payslip"])  # ground truth round-trips through the schema
@@ -126,3 +128,55 @@ def test_scan_pdf_has_no_text_layer(batch: Path) -> None:
         with pdfplumber.open(scan) as pdf:
             assert not (pdf.pages[0].extract_text() or "").strip(), scan.name
             assert pdf.pages[0].images, scan.name
+
+
+def _text(batch: Path, pid: str) -> str:
+    with pdfplumber.open(batch / "native" / f"{pid}.pdf") as pdf:
+        return str(pdf.pages[0].extract_text())
+
+
+def _truths(batch: Path, layout: str) -> list[dict[str, object]]:
+    truths = [json.loads(f.read_text()) for f in sorted((batch / "truth").glob("*.json"))]
+    return [t for t in truths if t["layout"] == layout]
+
+
+def test_default_layouts_are_the_phase_1_four() -> None:
+    assert {i.layout for i in plan(20, 42, 2026)} == set(LAYOUTS)
+    assert [i.scenario for i in plan(20, 42, 2026)] == [i.scenario for i in plan(20, 42, 2026, LAYOUTS)]
+
+
+def test_unknown_layout_is_rejected(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit):
+        main(["--out", str(tmp_path), "--count", "1", "--layouts", "classic,nope"])
+
+
+def test_footbases_repeats_deduction_labels_with_base_and_employer_share(batch: Path) -> None:
+    for truth in _truths(batch, "footbases"):
+        p = Payslip.model_validate(truth["payslip"])
+        lines = _text(batch, str(truth["id"])).splitlines()
+        contract = p.contract_type or ContractType.INDEFINIDO
+        employer = {
+            "contingencias_comunes": RATES.contingencias_comunes.employer,
+            "mei": RATES.mei.employer,
+            "desempleo": RATES.desempleo[contract].employer,
+            "formacion_profesional": RATES.formacion_profesional.employer,
+        }
+        for concept, employer_rate in employer.items():
+            dd = p.deduccion(concept)
+            assert dd is not None and dd.base is not None
+            with_label = [line for line in lines if line.startswith(dd.raw_label)]
+            assert len(with_label) == 2, (truth["id"], dd.raw_label)  # deduction row + table row
+            share = es(pct(dd.base, employer_rate))
+            table_row = f"{dd.raw_label} {es(dd.base)} {rate(employer_rate)} {share}"
+            assert table_row in lines, (truth["id"], table_row)
+        assert not any(line.startswith(tuple(load_concepts().bases["base_cc"])) for line in lines)
+
+
+def test_abbrev_prints_only_short_labels(batch: Path) -> None:
+    short = load_concepts().short
+    for truth in _truths(batch, "abbrev"):
+        labels = truth["labels"]
+        assert isinstance(labels, dict)
+        text = _text(batch, str(truth["id"]))
+        for key in ("total_devengado", "total_deducir", "liquido", "base_cc", "irpf"):
+            assert labels[key] in short[key] and labels[key].upper() in text

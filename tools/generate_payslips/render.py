@@ -6,6 +6,11 @@ Layouts differ in structure, not just styling, so the extractor cannot overfit o
 - columns: one table with concept | devengos | deducciones side by side; bases as labelled boxes.
 - compact: dense monospaced uppercase listing, no thousands separator.
 - coded:   concept codes, "€" suffix, header as a label/value grid, bases in a right sidebar.
+- footbases: deductions print only their amount; base, employer rate and employer contribution live
+  in a table at the foot that repeats the deduction labels. base_cc / base_cp have no label of their
+  own: they are the base column of that table.
+- abbrev:  truncated uppercase labels ("T. DEVENGADO", "T. A DEDUCIR"); quantity or base printed left
+  of the concept, rate without "%" in the price column; totals and bases as label/value runs on one row.
 """
 
 from __future__ import annotations
@@ -15,7 +20,8 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from doc2sheet_schemas import Payslip
+from doc2sheet_schemas import ContractType, Payslip
+from doc2sheet_schemas.rates import Rates, load_rates
 from reportlab.lib.colors import Color, black
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfbase import pdfmetrics
@@ -390,9 +396,185 @@ def coded(p: Payslip, path: Path, labels: dict[str, str], address: str) -> None:
     pg.save()
 
 
+# --------------------------------------------------------------------------------------------- footbases
+def _employer_rate(r: Rates, concept: str, contract: ContractType) -> Decimal:
+    by_concept = {
+        "contingencias_comunes": r.contingencias_comunes.employer,
+        "mei": r.mei.employer,
+        "desempleo": r.desempleo[contract].employer,
+        "formacion_profesional": r.formacion_profesional.employer,
+        "horas_extra_cotizacion": r.horas_extra_resto.employer,
+    }
+    return by_concept[concept]
+
+
+def footbases(p: Payslip, path: Path, labels: dict[str, str], address: str) -> None:
+    from generate_payslips.payroll import pct  # payroll imports render's helpers indirectly
+
+    pg, h = Page(path), p.header
+    r = load_rates(h.periodo_desde.year)
+    contract = p.contract_type or ContractType.INDEFINIDO
+    pg.text(40, 805, h.empresa.upper(), "Sans-Bold", 10)
+    pg.text(40, 793, address, size=7)
+    pg.text(40, 783, f"C.I.F. {h.cif}    Cód. Cta. Cotización {h.ccc}", size=7)
+    pg.text(555, 805, "HOJA DE SALARIO", "Sans-Bold", 10, right=True)
+    pg.box(40, 718, 515, 56)
+    pg.text(46, 762, f"Trabajador: {h.trabajador}", "Sans-Bold", 8)
+    pg.text(46, 750, f"N.I.F. {h.nif}    Nº Afiliación {h.naf}", size=7.5)
+    pg.text(46, 738, f"Categoría {h.categoria}    Grupo cotiz. {h.grupo_cotizacion}", size=7.5)
+    pg.text(46, 726, f"Antigüedad {d(h.antiguedad)}", size=7.5)
+    pg.text(549, 750, f"Periodo {d(h.periodo_desde)} a {d(h.periodo_hasta)}", size=7.5, right=True)
+    pg.text(549, 738, f"Días {h.dias}", size=7.5, right=True)
+
+    y = 700
+    pg.box(40, y - 4, 515, 15, fill=True)
+    for x, title, right in (
+        (46, "CONCEPTO", False),
+        (300, "CUANTÍA", True),
+        (370, "PRECIO", True),
+        (460, "DEVENGOS", True),
+        (550, "DEDUCCIONES", True),
+    ):
+        pg.text(x, y, title, "Sans-Bold", 7, right=right)
+    y -= 17
+    for dv in p.devengos:
+        pg.text(46, y, dv.raw_label)
+        if dv.units is not None and dv.price is not None:
+            pg.text(300, y, rate(dv.units), right=True)
+            pg.text(370, y, es(dv.price), right=True)
+        pg.text(460, y, es(dv.amount), right=True)
+        y -= 12
+    for dd in p.deducciones:
+        pg.text(46, y, dd.raw_label)
+        pg.text(550, y, es(dd.amount), right=True)
+        y -= 12
+    pg.hline(40, 555, y + 7)
+    y -= 6
+    pg.text(46, y, labels["total_devengado"], "Sans-Bold", 8)
+    pg.text(460, y, es(p.total_devengado), "Sans-Bold", 8, right=True)
+    y -= 13
+    pg.text(46, y, labels["total_deducir"], "Sans-Bold", 8)
+    pg.text(550, y, es(p.total_deducir), "Sans-Bold", 8, right=True)
+    y -= 22
+    pg.box(330, y - 6, 225, 19, fill=True)
+    pg.text(336, y, labels["liquido"], "Sans-Bold", 8.5)
+    pg.text(550, y, es(p.liquido), "Sans-Bold", 9, right=True)
+
+    # Employer contributions table: same labels as the deductions above, base and employer share.
+    y -= 40
+    pg.box(40, y - 4, 515, 15, fill=True)
+    pg.text(46, y, labels["bases_table_header"].upper(), "Sans-Bold", 7)
+    y -= 15
+    for x, title, right in ((46, "CONCEPTO", False), (330, "BASE", True), (420, "TIPO %", True)):
+        pg.text(x, y, title, "Sans-Bold", 6.5, right=right)
+    pg.text(550, y, "APORTACIÓN EMPRESA", "Sans-Bold", 6.5, right=True)
+    y -= 13
+    by_concept = {dd.concept: dd for dd in p.deducciones}
+    table: list[tuple[str, Decimal, Decimal | None]] = []
+    for concept in ("contingencias_comunes", "at_ep", "desempleo", "formacion_profesional", "fogasa", "mei"):
+        if concept == "at_ep":  # the AT/EP premium (tarifa de primas) is not in the rates file
+            table.append((labels["at_ep"], p.bases.base_cp, None))
+        elif concept == "fogasa":
+            table.append((labels["fogasa"], p.bases.base_cp, r.fogasa.employer))
+        elif concept in by_concept and by_concept[concept].base is not None:
+            dd = by_concept[concept]
+            assert dd.base is not None
+            table.append((dd.raw_label, dd.base, _employer_rate(r, concept, contract)))
+    extra = by_concept.get("horas_extra_cotizacion")
+    if extra is not None and extra.base is not None:
+        table.append((extra.raw_label, extra.base, _employer_rate(r, extra.concept, contract)))
+    total = Decimal(0)
+    for label, base, employer_rate in table:
+        pg.text(46, y, label)
+        pg.text(330, y, es(base), right=True)
+        if employer_rate is not None:
+            share = pct(base, employer_rate)
+            total += share
+            pg.text(420, y, rate(employer_rate), right=True)
+            pg.text(550, y, es(share), right=True)
+        y -= 12
+    pg.hline(40, 555, y + 7)
+    y -= 4
+    pg.text(46, y, labels["total_empresa"], "Sans-Bold", 7.5)
+    pg.text(550, y, es(total), "Sans-Bold", 7.5, right=True)
+    y -= 22
+    pg.text(46, y, labels["base_irpf"], size=7.5)
+    pg.text(260, y, es(p.bases.base_irpf), right=True)
+    pg.text(330, y, labels["tipo_irpf"], size=7.5)
+    pg.text(550, y, rate(p.bases.tipo_irpf) + " %", right=True)
+    pg.text(40, 60, "Recibí", size=7.5)
+    pg.save()
+
+
+# --------------------------------------------------------------------------------------------- abbrev
+def abbrev(p: Payslip, path: Path, labels: dict[str, str], address: str) -> None:
+    pg, h = Page(path), p.header
+    pg.text(30, 808, f"{h.empresa.upper()}   CIF {h.cif}   CCC {h.ccc}", "Sans-Bold", 8)
+    pg.text(30, 797, address.upper(), size=7)
+    pg.text(30, 782, f"TRABAJADOR {h.trabajador.upper()}   DNI {h.nif}   N.A.F. {h.naf}", size=7.5)
+    pg.text(
+        30,
+        771,
+        f"GRUPO {h.grupo_cotizacion}   CATEGORÍA {h.categoria.upper()}   ANTIGÜEDAD {d(h.antiguedad)}",
+        size=7.5,
+    )
+    pg.text(30, 760, f"PERIODO {d(h.periodo_desde)} - {d(h.periodo_hasta)}   DÍAS {h.dias}", size=7.5)
+
+    y = 738
+    pg.box(30, y - 4, 535, 14, fill=True)
+    for x, title, right in (
+        (95, "CUANT.", True),
+        (105, "CONCEPTO", False),
+        (330, "PRECIO", True),
+        (440, "DEVENGOS", True),
+        (555, "DEDUCCIONES", True),
+    ):
+        pg.text(x, y, title, "Sans-Bold", 6.5, right=right)
+    y -= 15
+    for dv in p.devengos:
+        if dv.units is not None and dv.price is not None:
+            pg.text(95, y, rate(dv.units), right=True)
+            pg.text(330, y, es(dv.price), right=True)
+        pg.text(105, y, dv.raw_label.upper(), size=7.5)
+        pg.text(440, y, es(dv.amount), size=7.5, right=True)
+        y -= 11
+    for dd in p.deducciones:
+        if dd.base is not None and dd.rate is not None:
+            pg.text(95, y, es(dd.base), size=7.5, right=True)
+            pg.text(330, y, rate(dd.rate), size=7.5, right=True)
+        pg.text(105, y, dd.raw_label.upper(), size=7.5)
+        pg.text(555, y, es(dd.amount), size=7.5, right=True)
+        y -= 11
+    pg.hline(30, 565, y + 6)
+    y -= 12
+    pg.box(30, y - 5, 535, 16)
+    runs = (
+        (36, labels["total_devengado"].upper(), 200, es(p.total_devengado)),
+        (215, labels["total_deducir"].upper(), 370, es(p.total_deducir)),
+        (385, labels["liquido"].upper(), 559, es(p.liquido)),
+    )
+    for lx, label, vx, value in runs:
+        pg.text(lx, y, label, "Sans-Bold", 7.5)
+        pg.text(vx, y, value, "Sans-Bold", 8, right=True)
+    y -= 22
+    b = p.bases
+    bases = (
+        (36, labels["base_cc"].upper(), 160, es(b.base_cc)),
+        (175, labels["base_cp"].upper(), 300, es(b.base_cp)),
+        (315, labels["base_irpf"].upper(), 440, es(b.base_irpf)),
+        (455, labels["tipo_irpf"].upper(), 559, rate(b.tipo_irpf)),
+    )
+    for lx, label, vx, value in bases:
+        pg.text(lx, y, label, size=7)
+        pg.text(vx, y, value, size=7.5, right=True)
+    pg.save()
+
+
 LAYOUT_RENDERERS: dict[str, Callable[[Payslip, Path, dict[str, str], str], None]] = {
     "classic": classic,
     "columns": columns,
     "compact": compact,
     "coded": coded,
+    "footbases": footbases,
+    "abbrev": abbrev,
 }

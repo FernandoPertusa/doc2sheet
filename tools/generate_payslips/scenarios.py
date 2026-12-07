@@ -17,7 +17,10 @@ from doc2sheet_schemas.concepts import load_concepts
 from generate_payslips import identities
 from generate_payslips.payroll import Employer, Scenario, Worker
 
+# Default batch: the four layouts of the Phase 1 benchmark, so `--seed 42` keeps producing the same 20.
 LAYOUTS = ("classic", "columns", "compact", "coded")
+EXTRA_LAYOUTS = ("footbases", "abbrev")
+ALL_LAYOUTS = LAYOUTS + EXTRA_LAYOUTS
 SITUATIONS = ("indefinido", "temporal", "part_time", "horas_extra", "paga_extra")
 
 # Fictitious company names (no real business): adjective + noun + legal form.
@@ -67,19 +70,25 @@ def _employer(rng: random.Random) -> Employer:
     return Employer(name=name, cif=identities.cif(rng), ccc=identities.ccc(rng), address=address)
 
 
-def _labels(rng: random.Random) -> dict[str, str]:
+def _labels(rng: random.Random, layout: str) -> dict[str, str]:
     """One printed label per concept, fixed per employer (real payroll systems are consistent)."""
     concepts = load_concepts()
     labels = {c: rng.choice(syn) for c, (_, syn) in concepts.devengos.items()}
     labels |= {c: rng.choice(syn) for c, syn in concepts.deducciones.items()}
     labels |= {c: rng.choice(syn) for c, syn in concepts.totals.items()}
     labels |= {c: rng.choice(syn) for c, syn in concepts.bases.items()}
+    if layout == "abbrev":
+        labels |= {c: rng.choice(syn) for c, syn in concepts.short.items()}
+    if layout == "footbases":
+        table = concepts.bases_table
+        labels["bases_table_header"] = rng.choice(table.headers)
+        labels |= {row: rng.choice(syn) for row, (_, syn) in table.employer_rows.items()}
     return labels
 
 
-def plan(count: int, seed: int, year: int) -> list[Planned]:
+def plan(count: int, seed: int, year: int, layouts: tuple[str, ...] = LAYOUTS) -> list[Planned]:
     rng = random.Random(seed)
-    employers = [(_employer(rng), LAYOUTS[i % len(LAYOUTS)], _labels(rng)) for i in range(len(LAYOUTS))]
+    employers = [(_employer(rng), layout, _labels(rng, layout)) for layout in layouts]
     planned: list[Planned] = []
     for n in range(count):
         employer, layout, labels = employers[n % len(employers)]

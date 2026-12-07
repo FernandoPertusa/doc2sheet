@@ -55,3 +55,56 @@ bases:
   base_cp: ["Base contingencias profesionales", "Base AT y EP", "Base cont. profesionales", "Base AT/EP"]
   base_irpf: ["Base sujeta a retención IRPF", "Base IRPF", "Base retención"]
   tipo_irpf: ["Tipo IRPF", "% IRPF", "Tipo retención"]
+
+# Abbreviated forms, as compact payroll printouts truncate labels to fit a column. Matched like the
+# lists above; the "abbrev" layout prints these instead of the full synonyms. Keys are the concept,
+# total and base keys used above.
+short:
+  salario_base: ["S. BASE", "SDO. BASE", "SAL. BASE"]
+  plus_convenio: ["PLUS CONV.", "PL. CONVENIO", "C. CONVENIO"]
+  antiguedad: ["ANTIG.", "C. ANTIG.", "ANTIGÜED."]
+  complemento_puesto: ["C. PUESTO", "COMPL. PUESTO", "PL. PUESTO"]
+  horas_extra: ["H. EXTRA", "H. EXTRAS", "HORAS EXT."]
+  paga_extra: ["P. EXTRA", "PAGA EXT.", "GRAT. EXTRA"]
+  plus_transporte: ["PL. TRANSP.", "P. TRANSPORTE", "TRANSP."]
+  dietas: ["DIET.", "DIET. Y LOCOM."]
+  contingencias_comunes: ["C. COMUNES", "COT. C.C.", "CONT. COM."]
+  mei: ["COT. MEI", "MEC. EQUIDAD"]
+  desempleo: ["DESEMPL.", "COT. DESEMPLEO", "DESEMP."]
+  formacion_profesional: ["F. PROF.", "FORM. PROF.", "COT. F.P."]
+  horas_extra_cotizacion: ["COT. H. EXTRA", "C. H. EXTRAS"]
+  irpf: ["RET. IRPF", "RETENC. IRPF"]
+  total_devengado: ["T. DEVENGADO", "TOT. DEVENGADO", "T. DEVENGOS"]
+  total_deducir: ["T. A DEDUCIR", "TOT. A DEDUCIR", "T. DEDUCCIONES"]
+  liquido: ["LÍQ. A PERCIBIR", "LÍQUIDO A PERC.", "NETO A PERC."]
+  base_cc: ["B. C.C.", "BASE C.C.", "B. COT. C.C."]
+  base_cp: ["B. AT/EP", "B. C.P.", "B. COT. AT/EP"]
+  base_irpf: ["B. IRPF", "B. RET. IRPF", "BASE SUJ. IRPF"]
+  tipo_irpf: ["% RET.", "TIPO RET.", "T. IRPF"]
+
+# The table at the foot of many payslips that lists, per contribution, its base, the employer rate
+# and the employer's contribution. It repeats the deduction labels, so the same label means a worker
+# deduction above it and a base inside it. `carries` says which base a row's base column holds
+# (null: a base that is read but not reported, or a row with no base).
+bases_table:
+  headers:
+    - "Determinación de las bases de cotización"
+    - "Bases de cotización y aportación de la empresa"
+    - "Aportación de la empresa"
+    - "Bases y aportación empresarial"
+  carries:
+    contingencias_comunes: base_cc
+    mei: base_cc
+    desempleo: base_cp
+    formacion_profesional: base_cp
+    horas_extra_cotizacion: null
+  employer_rows:
+    at_ep:
+      carries: base_cp
+      synonyms: ["AT y EP", "Accidentes de trabajo", "Contingencias profesionales", "AT/EP"]
+    fogasa:
+      carries: base_cp
+      synonyms: ["FOGASA", "Fondo de garantía salarial", "F.G.S."]
+    total_empresa:
+      carries: null
+      synonyms: ["Total aportación empresa", "Total aportación", "Total empresa"]

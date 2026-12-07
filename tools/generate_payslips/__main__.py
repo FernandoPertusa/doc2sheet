@@ -1,6 +1,7 @@
 """Generate synthetic payslips: native PDF, degraded scan PDF and ground-truth JSON for each.
 
 Usage: uv run python -m generate_payslips --out out/synthetic --count 20 --seed 42 [--year 2026]
+       [--layouts classic,columns,compact,coded | footbases,abbrev | all]
 
 Layout of the output folder:
   native/<id>.pdf   text-layer PDF straight from the "payroll system"
@@ -23,7 +24,7 @@ from generate_payslips.checks import arithmetic_errors
 from generate_payslips.degrade import draw, scan_pdf
 from generate_payslips.payroll import build_payslip
 from generate_payslips.render import LAYOUT_RENDERERS
-from generate_payslips.scenarios import plan
+from generate_payslips.scenarios import ALL_LAYOUTS, LAYOUTS, plan
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -33,14 +34,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--year", type=int, default=2026)
     parser.add_argument("--dpi", type=int, default=150)
+    parser.add_argument(
+        "--layouts",
+        default=",".join(LAYOUTS),
+        help="comma-separated layouts, or 'all' (default: the four Phase 1 layouts)",
+    )
     args = parser.parse_args(argv)
+    layouts = ALL_LAYOUTS if args.layouts == "all" else tuple(args.layouts.split(","))
+    unknown = set(layouts) - set(ALL_LAYOUTS)
+    if unknown:
+        parser.error(f"unknown layouts: {', '.join(sorted(unknown))}")
 
     rates = load_rates(args.year)
     for sub in ("native", "scan", "truth"):
         (args.out / sub).mkdir(parents=True, exist_ok=True)
     rng = random.Random(args.seed + 1)  # separate stream for degradation
     manifest = []
-    for item in plan(args.count, args.seed, args.year):
+    for item in plan(args.count, args.seed, args.year, layouts):
         payslip = build_payslip(item.scenario, rates)
         errors = arithmetic_errors(payslip, rates)
         if errors:  # never write a payslip whose own arithmetic is wrong
@@ -74,6 +84,7 @@ def main(argv: list[str] | None = None) -> int:
         "seed": args.seed,
         "year": args.year,
         "dpi": args.dpi,
+        "layouts": list(layouts),
         "rates_source": rates.source_url,
     }
     (args.out / "manifest.json").write_text(json.dumps({"params": params, "payslips": manifest}, indent=2))
