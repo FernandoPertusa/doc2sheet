@@ -109,6 +109,19 @@ def test_percent_sign_of_the_next_label_does_not_make_a_rate() -> None:
     assert f["base_irpf"] == Decimal("1547.45") and f["tipo_irpf"] == Decimal("9.13")
 
 
+def test_rate_column_without_percent_does_not_outvote_deductions() -> None:
+    """Deduction rates in a price column, plus an hours price: still the deductions column wins."""
+    rows = _rows(
+        (100, [(50, "H. EXTRA"), (500, "28,41"), (700, "255,69")]),
+        (115, [(50, "C. COMUNES"), (500, "4,70"), (950, "139,29")]),
+        (130, [(50, "DESEMPL."), (500, "1,55"), (950, "49,90")]),
+    )
+    f = extract(rows).fields
+    assert f["devengos.horas_extra"] == Decimal("255.69")
+    assert f["deducciones.contingencias_comunes"] == Decimal("139.29")
+    assert f["deducciones.desempleo"] == Decimal("49.90")
+
+
 def test_markdown_text_without_boxes() -> None:
     text = (
         "| Concepto | Importe |\n|---|---|\n| Salario base | 1.234,56 |\n| Líquido a percibir | 1.000,00 € |"
@@ -167,20 +180,7 @@ def test_nif_glued_to_cif_is_rejected_by_check_letter() -> None:
     assert f["nif"] == "10076758K" and f["cif"] == "B16945222"
 
 
-@pytest.mark.parametrize(
-    "layout",
-    [
-        "footbases",
-        pytest.param(
-            "abbrev",
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="rate printed without % in the price column outvotes the deductions column when "
-                "horas extra add a price (TODO.md)",
-            ),
-        ),
-    ],
-)
+@pytest.mark.parametrize("layout", ["footbases", "abbrev"])
 def test_native_layer_reads_every_field_of_the_new_families(new_families: Path, layout: str) -> None:
     for truth_file in sorted((new_families / "truth").glob("*.json")):
         truth = json.loads(truth_file.read_text())

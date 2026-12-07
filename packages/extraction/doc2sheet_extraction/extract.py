@@ -246,7 +246,8 @@ def extract(rows: list[list[Token]]) -> Extracted:
             continue
         candidates = [t for t in row[lab.end + 1 :] if t.x0 < nxt and not t.claimed and _fits(lab, t)]
         if lab.kind == "concept" and len(candidates) > 1:
-            candidates.sort(key=lambda t: (columns[_column(t.x1)], t.x1))
+            section_columns = columns[lab.key.split(".")[0]]
+            candidates.sort(key=lambda t: (section_columns[_column(t.x1)], t.x1))
         if candidates:
             chosen = candidates[-1] if lab.kind != "dias" else candidates[0]
             chosen.claimed = True
@@ -290,14 +291,17 @@ def _column(x1: float) -> int:
     return round(x1 / COLUMN_TOLERANCE)
 
 
-def _amount_columns(rows: list[list[Token]], concept_labels: list[Label]) -> Counter[int]:
-    """How often each right edge holds a non-rate amount on a concept row: the amount column wins."""
-    counts: Counter[int] = Counter()
+def _amount_columns(rows: list[list[Token]], concept_labels: list[Label]) -> dict[str, Counter[int]]:
+    """Per section, how often each right edge holds a non-rate amount on a concept row: the amount
+    column wins. Per section because a price/rate column can hold more values than the deductions
+    column overall, but never more than it on deduction rows."""
+    counts: dict[str, Counter[int]] = {"devengos": Counter(), "deducciones": Counter()}
     for lab in concept_labels:
+        section = counts[lab.key.split(".")[0]]
         for t in rows[lab.row][lab.end + 1 :]:
             if t.amount is not None and not t.is_rate:
                 for c in (_column(t.x1) - 1, _column(t.x1), _column(t.x1) + 1):
-                    counts[c] += 1
+                    section[c] += 1
     return counts
 
 
