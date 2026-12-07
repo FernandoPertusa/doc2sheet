@@ -27,7 +27,7 @@
 
 ## Next, in this order (owner request 2026-12-06)
 - [x] Preview page on branch `feat/preview-ui` (`apps/preview`), running as `doc2sheet-preview.service` at `http://claudia-bot.tail2b4d3d.ts.net:8090`
-- [ ] Preview: multi-page PDFs (only page 1 is read today)
+- [ ] Multi-page PDFs (only page 1 is read today)
 - [x] Preview never logs extracted content (parsers silenced, exceptions reduced to type, worker stderr dropped; canary tests)
 - [x] Generator families `footbases` (employer bases table repeating deduction labels) and `abbrev` (truncated labels); extractor bases-table zone and abbreviations; benchmark on the new families in DECISIONS.md
 - [x] Amount columns counted per section (abbrev native 93.9% -> 100%)
@@ -39,16 +39,27 @@
 - [ ] Multi-page PDFs: page 1 only (also in the preview)
 - [ ] Generator daily groups (8-11) and partial months: check 9/10 cover them in unit tests only
 - [ ] Horas extra cotización and solidaridad are not checked (not in §6)
-## Phase 3 — API, queue, review web
+## Phase 3 — API, queue, review web (acceptance met 2026-12-07)
+- [x] FastAPI + Dramatiq worker on Redis + Postgres; batches, documents, corrections; workbook export with corrections in Review
+- [x] Next.js 15 review web: batch list with drag-and-drop, batch detail, document review with box highlight and correction
+- [x] Deployed on Coolify from the private GitHub repo (deploy key), `http://100.76.225.11`, Tailscale only
+- [x] Provisional preview retired (code removed, service stopped and disabled)
+- [ ] Owner decision: stop or delete the Phase 0 `hello-world` so doc2sheet can take `http://claudia-bot.tail2b4d3d.ts.net`
+- [ ] Owner decision: delete `/etc/systemd/system/doc2sheet-preview.service` (disabled, outside the repo)
+- [ ] Extractor: in the footbases scan `ps-017` OCR put the TIPO % value (23.60) into base_cc and missed tipo_irpf; caught by checks 4/7/9, but layer 3 should not pick a rate column for a base
+- [ ] Back up the `doc2sheet-data` volume (uploaded PDFs, page images): backup.sh covers Postgres and /data/coolify only
+- [ ] Batch page: per-file upload errors are lost when the page navigates after a partial failure
+- [ ] Documents left `processing` by a worker crash are not re-queued
 - [x] Backups encrypted with `age` (public key on the mini, private key on the owner's Mac); `test_restore.sh --identity-stdin` decrypts first; real run restored OK 2026-12-07
 - [ ] Owner: copy `~/.config/doc2sheet/backup-age.key` to the password manager (only copy today)
 - [ ] Owner decision: delete the four plaintext runs from before encryption (`/mnt/c/Backups/doc2sheet/20261206-*`, `20261207-033001`); they hold Coolify's `.env` readable from Windows
 ## Phase 4 — invoices
 
 ## Tech debt
-- The preview has no guard against real documents being uploaded (it cannot tell them apart). Phase 3 should show a "synthetic data only" notice at the upload point.
+- The review web cannot tell a real document from a synthetic one; it only says "synthetic data only" at each upload point. A real payslip was uploaded once (2026-12-07) and deleted.
 - `/mnt/c` (drvfs) ignores `chmod`: runs from 2026-12-07 12:11 on are encrypted; older plaintext runs remain until the owner decides (see above) or retention removes them (14 days).
 - Backup file names use the container name, which for Coolify-managed DBs is the resource UUID (`pg-1hms9wuhevvwjkohrdttwcyr.*` = `doc2sheet-db`). Readable enough for now; map to resource names if more DBs appear.
 - Backup scripts are copied to `/usr/local/lib/doc2sheet-ops/` by hand; re-copy after changing them.
-- The preview service runs from the git working tree, so it serves whatever branch is checked out. Fine while provisional; Phase 3 deploys through Coolify.
+- No authentication on the review web (Tailscale only). Needed before sharing tailnet access.
+- Schema by `create_all`; add Alembic at the first schema change.
 - Extractor unit tests still live in `tools/benchmark_ocr/tests/test_extract.py` (they use the benchmark scorer for the native regression test); move the pure extractor tests to `packages/extraction` when Phase 2 touches them.

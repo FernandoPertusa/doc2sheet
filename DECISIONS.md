@@ -184,3 +184,31 @@ Fixed on the way: in the `columns` layout the longest líquido label ("Líquido 
 - `test_restore.sh --identity-stdin` reads the private key from stdin into a root-only file in `/dev/shm`, decrypts into `/var/tmp`, runs the same restore checks, and shreds both on exit. It also fails on any unencrypted data file in a run, and on a key that cannot decrypt.
 - Verified: refuses without a recipient; real run on `/mnt/c` holds only `.age` data; restore OK with the right key (coolify-db 90 tables, doc2sheet-db databases); fails with a wrong key, with a non-key on stdin, with a stray plaintext file, and with a tampered ciphertext; no key, scratch dir or container left behind.
 - Losing the private key makes every backup unreadable: the owner keeps a second copy offline (password manager).
+
+## 2026-12-07 — Phase 3 architecture
+
+- `apps/api` (FastAPI) and `doc2sheet_api.tasks` (Dramatiq actor) share one package and one Docker image; the worker runs one process, one thread, because PP-OCRv6 already uses the cores it is given and parallel jobs would only fight over CPU and RAM (worker limit 3 GB, API 768 MB, web 256 MB).
+- Postgres tables: `batches`, `documents` (the `PayslipRecord` JSON exactly as extracted, never edited) and `corrections` (one row per change, latest per field applied on read). Fields are not a table of their own: the record JSON already carries value, box, label and confidence per field, and nothing queries across fields yet. Schema created with `create_all` at startup; no Alembic until the first schema change.
+- The API is never exposed: the Next.js app proxies `/api/*` to it inside the compose network, so there is one origin, no CORS, and Traefik routes only the web container.
+- Upload is one request per PDF (three in parallel from the browser): per-file progress and errors, and no large multipart bodies through the proxy.
+- A correction to the value already read is a confirmation (confidence 1.0). A corrected field stays in the `Review` sheet even when it turns green, so the sheet is also the audit of what a person changed.
+- Web: Next.js 15, Tailwind 4, shadcn/ui-style components written into `components/ui` (the shadcn CLI copies the same code; it is interactive and was not needed for three components). Geist is bundled via the `geist` package, so no font request leaves the browser to Google. `NEXT_TELEMETRY_DISABLED=1` at build and run time.
+- PaddleOCR keeps its own environment inside the image; its model weights are downloaded at build time, and `PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK` stops it probing model hosts at run time. Verified: OCR runs in the image with `--network none`.
+- No authentication: the app is reachable only over Tailscale. Revisit before anyone else gets tailnet access.
+
+## 2026-12-07 — Phase 3 deployment on Coolify
+
+- Private repo `FernandoPertusa/doc2sheet`; Coolify pulls it with a read-only deploy key (key pair generated in RAM on the mini, private half only in Coolify, public half on GitHub). Simpler than the GitHub App, which needs a browser flow and a webhook the tailnet-only mini cannot receive anyway. Deploys are triggered with the Coolify API after a push (README).
+- Docker Compose build pack (`docker-compose.yml`); `api` and `worker` join the external `coolify` network to reach the managed `doc2sheet-db` and `doc2sheet-redis`. Their URLs were copied from Coolify's database API straight into the app's environment, never printed.
+- Domain: `http://100.76.225.11` (tailnet IP). The tailnet hostname is still routed to the Phase 0 hello-world; stopping it was not done because it is outside this repository (owner decision pending). Coolify rejects single-label hosts (`claudia-bot`), and MagicDNS has no subdomains.
+- The `doc2sheet-data` volume is created empty and root-owned; the image now creates `/data` owned by the app user so a new volume inherits it (the first volume was fixed once with `chown`).
+- The provisional preview is retired: code removed, `doc2sheet-preview.service` stopped and disabled (its unit file is still in `/etc/systemd/system`, outside the repo).
+
+## 2026-12-07 — A real payslip was uploaded to the review web, and deleted
+
+The owner uploaded one real payslip to try the deployed app (14:03 UTC). Stopped work on finding it; with the owner's OK it was deleted: the document row (no corrections existed) and its batch from Postgres followed by `VACUUM FULL` of the three tables and a checkpoint, the PDF and page image shredded from the `doc2sheet-data` volume, and four Playwright page snapshots on the Mac that held the rendered fields. The API logged only exception types. The newest backup (12:11 UTC) predates the upload, so no backup holds it. The app shows "synthetic data only" at every upload point but cannot tell a real document from a synthetic one.
+
+## 2026-12-07 — Phase 3 acceptance
+
+On the deployed app, from a browser on the Mac (Playwright), 20 synthetic PDFs (seed 42, all six layouts: 10 native, 10 scans) were dropped on the batches page: all 20 processed in about two minutes, 17 valid and 3 to review. In `ps-017` (footbases scan) OCR read `base_cc` as 23.60 (it took the TIPO % column) and missed `tipo_irpf`; both were corrected in the review screen, checks 4, 7 and 9 passed, the payslip turned valid, and the corrections survived a reload. The exported workbook's `Review` sheet lists both fields with value read and corrected value, and `Payslips` carries the corrected figures. API tests 17, full suite passing; ruff, mypy, web typecheck, lint and build clean.
+

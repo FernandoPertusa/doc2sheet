@@ -6,13 +6,12 @@ Full scope: [`BUILD-BRIEF.md`](BUILD-BRIEF.md). Working agreement: [`CLAUDE.md`]
 
 ## Status
 
-Phase 0 (platform) closed: Coolify, Postgres 17, Redis and a hello-world run on the mini. Phase 1 (synthetic payslips, rates, OCR benchmark) closed: layer-2 OCR engine is PaddleOCR PP-OCRv6 medium (see DECISIONS.md). Phase 2 (CLI: extraction, validation, Excel) meets its acceptance criterion; not merged yet.
+Phase 0 (platform) closed: Coolify, Postgres 17, Redis and a hello-world run on the mini. Phase 1 (synthetic payslips, rates, OCR benchmark) closed: layer-2 OCR engine is PaddleOCR PP-OCRv6 medium (see DECISIONS.md). Phase 2 (CLI: extraction, validation, Excel) closed. Phase 3 (API, queue, review web on Coolify) meets its acceptance criterion: `http://100.76.225.11`.
 
-## Layout (planned)
+## Layout
 
 ```
-apps/preview        provisional preview page (FastAPI + one HTML page), until Phase 3
-apps/api            FastAPI + Dramatiq worker (Phase 3)
+apps/api            FastAPI API + Dramatiq worker (Phase 3)
 apps/web            Next.js review UI (Phase 3)
 packages/schemas    payslip schema (pydantic v2), rates, concepts, identifier check digits
 packages/extraction PDF -> fields: native text layer, deskew + OCR worker client, positional extractor
@@ -29,7 +28,7 @@ tools/              synthetic payslip generator, ops scripts
 - Access is Tailscale-only. Nothing is exposed to the LAN or the internet.
 - Port map: see `DECISIONS.md`.
 - Coolify dashboard: `http://claudia-bot.tail2b4d3d.ts.net:8000` (tailnet only). Data in `/data/coolify`.
-- Coolify project `doc2sheet` / `production`: `doc2sheet-db` (Postgres 17), `doc2sheet-redis` (Redis 7), `hello-world`. Details in `DECISIONS.md`.
+- Coolify project `doc2sheet` / `production`: `doc2sheet-db` (Postgres 17), `doc2sheet-redis` (Redis 7), `doc2sheet` (API, worker, web), `hello-world`. Details in `DECISIONS.md`.
 - Coolify API: token at `~/.config/coolify/token` (never print it; filter responses). Base URL `http://127.0.0.1:8000/api/v1`.
 
 ## Setup / run / deploy
@@ -91,15 +90,32 @@ uv run python -m benchmark_ocr report --data out/synthetic-new --bench out/bench
 GLM-OCR weights are downloaded once, pinned by revision (see `tools/ocr_engines/glm/run.py`); inference
 runs with `HF_HUB_OFFLINE=1`.
 
-Preview page (provisional): upload a PDF, see the extracted fields next to the page image. Tailscale only.
-Synthetic payslips only. The service never writes extracted content to its logs (see DECISIONS.md, 2026-12-07).
+Review web (Phase 3): drop PDFs into a batch, review amber fields next to the page, export the workbook.
+**Synthetic payslips only.** Tailscale only.
+
+- URL: `http://100.76.225.11` (the mini's tailnet IP; type `http://` explicitly).
+- `apps/api` FastAPI (`doc2sheet_api.app`), `doc2sheet_api.tasks` the Dramatiq worker on Redis, Postgres
+  for batches / documents / corrections, PDFs and page images on the `doc2sheet-data` volume.
+- `apps/web` Next.js 15 + Tailwind + shadcn-style components; proxies `/api/*` to the API.
+- Corrections are stored as an audit trail next to the value read; corrected fields stay in the `Review` sheet.
+
+Local run:
 
 ```bash
 (cd tools/ocr_engines/paddle && uv sync)          # OCR worker environment (separate: numpy pin)
-uv run uvicorn doc2sheet_preview.app:app --host 127.0.0.1 --port 8090   # local run
-# On the mini it runs as a service: http://claudia-bot.tail2b4d3d.ts.net:8090
-sudo cp deploy/doc2sheet-preview.service /etc/systemd/system/ && sudo systemctl daemon-reload
-sudo systemctl enable --now doc2sheet-preview      # restart it after switching branches
+uv run uvicorn --factory doc2sheet_api.app:create_app --port 8000   # SQLite in ./data by default
+uv run dramatiq doc2sheet_api.tasks --processes 1 --threads 1      # needs DOC2SHEET_REDIS_URL
+cd apps/web && npm ci && API_URL=http://localhost:8000 npm run dev
+cd apps/web && npm run typecheck && npm run lint && npm run build
+```
+
+Deploy: Coolify application `doc2sheet` (uuid `tibkxjzdfyq5c5ufwfnkev9o`, Docker Compose build pack,
+`docker-compose.yml`, branch `main`, read-only deploy key). The mini is not reachable from GitHub, so
+there is no webhook: deploy after a push with
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $(cat ~/.config/coolify/token)" \
+  http://127.0.0.1:8000/api/v1/applications/tibkxjzdfyq5c5ufwfnkev9o/start | jq -c '{deployment_uuid}'
 ```
 
 ## Backups
