@@ -3,7 +3,9 @@
 Amounts are real numbers with a two-decimal format, never strings; dates are dates. Every sheet has a
 frozen header row, an autofilter and set column widths. An amber value is still written (the reviewer
 needs it) but its cell is filled amber, its payslip is `review`, and it is listed in the Review sheet:
-nothing unvalidated is presented as validated.
+nothing unvalidated is presented as validated. A field a reviewer corrected stays in the Review sheet,
+value read next to the correction, even once it turns green: the sheet is also the audit of what a
+person changed.
 """
 
 from __future__ import annotations
@@ -204,9 +206,10 @@ def write_workbook(items: Sequence[Processed], errors: Sequence[RunError], path:
     ws = _sheet(wb, "Review", cols)
     for it in items:
         for fr in sorted(it.review.fields.values(), key=lambda f: f.key):
-            if fr.status != "amber":
-                continue
             fv = it.record.fields.get(fr.key)
+            corrected = fv is not None and fv.corrected is not None
+            if fr.status != "amber" and not corrected:
+                continue
             box = fv.bbox if fv and fv.bbox else (None, None, None, None)
             row = [
                 it.record.source_file,
@@ -217,7 +220,7 @@ def write_workbook(items: Sequence[Processed], errors: Sequence[RunError], path:
                 fv.confidence if fv else None,
                 *box,
                 ", ".join(str(c) for c in fr.failed_checks),
-                "; ".join(fr.reasons),
+                "; ".join(fr.reasons) or "corrected by reviewer; all checks pass",
             ]
             _append(ws, cols, row)
             for col in (4, 5):  # numbers stay numbers, dates stay dates, in a mixed column

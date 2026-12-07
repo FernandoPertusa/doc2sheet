@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 
-LOGGERS = ("", "uvicorn", "uvicorn.error", "uvicorn.access", "fastapi")
+LOGGERS = ("", "uvicorn", "uvicorn.error", "uvicorn.access", "fastapi", "dramatiq", "doc2sheet")
 # Libraries that read document content. Nothing they log is needed to run the service.
 SILENCED = ("pdfminer", "pdfplumber", "pypdf", "pypdfium2", "PIL", "reportlab")
 

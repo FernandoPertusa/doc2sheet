@@ -7,10 +7,10 @@ import logging
 from pathlib import Path
 
 import pytest
+from api_support import Harness, new_batch
+from doc2sheet_api import logsafe
 from doc2sheet_extraction.extract import Box
 from doc2sheet_extraction.ocr import OcrError
-from doc2sheet_preview import logsafe
-from doc2sheet_preview.app import create_app
 from fastapi.testclient import TestClient
 from generate_payslips.__main__ import main as generate
 
@@ -47,17 +47,22 @@ def _walk(obj: object) -> list[tuple[str, object]]:
 
 
 def _upload(client: TestClient, pdf: Path) -> int:
-    res = client.post("/api/extract", files={"file": (pdf.name, pdf.read_bytes(), "application/pdf")})
-    return res.status_code
+    batch = new_batch(client)
+    res = client.post(
+        f"/api/batches/{batch}/documents", files={"file": (pdf.name, pdf.read_bytes(), "application/pdf")}
+    )
+    assert res.status_code == 201
+    doc = client.get(f"/api/documents/{res.json()['id']}")
+    assert CANARY not in doc.text
+    return int(doc.json()["status"] == "done")
 
 
-def test_extraction_logs_no_content(
-    batch: Path, caplog: pytest.LogCaptureFixture, capfd: pytest.CaptureFixture[str]
+def test_processing_logs_no_content(
+    batch: Path, client: TestClient, caplog: pytest.LogCaptureFixture, capfd: pytest.CaptureFixture[str]
 ) -> None:
     caplog.set_level(logging.DEBUG)
     pdf = next((batch / "native").glob("*.pdf"))
-    with TestClient(create_app(lambda: None)) as client:
-        assert _upload(client, pdf) == 200
+    assert _upload(client, pdf) == 1
     out, err = capfd.readouterr()
     logged = caplog.text + out + err
     for value in _truth(batch):
@@ -65,31 +70,35 @@ def test_extraction_logs_no_content(
 
 
 def test_ocr_error_with_content_is_not_logged_or_returned(
-    batch: Path, caplog: pytest.LogCaptureFixture, capfd: pytest.CaptureFixture[str]
+    batch: Path,
+    client: TestClient,
+    harness: Harness,
+    caplog: pytest.LogCaptureFixture,
+    capfd: pytest.CaptureFixture[str],
 ) -> None:
     def leaky_ocr(_: Path) -> list[Box]:
         raise OcrError(f"could not parse {CANARY}")
 
+    harness.ocr = leaky_ocr
     caplog.set_level(logging.DEBUG)
-    pdf = next((batch / "scan").glob("*.pdf"))
-    with TestClient(create_app(lambda: leaky_ocr)) as client:
-        res = client.post("/api/extract", files={"file": (pdf.name, pdf.read_bytes(), "application/pdf")})
-    assert res.status_code == 503 and CANARY not in res.text
+    assert _upload(client, next((batch / "scan").glob("*.pdf"))) == 0
     out, err = capfd.readouterr()
     assert CANARY not in caplog.text + out + err
 
 
 def test_unexpected_error_with_content_is_not_logged(
-    batch: Path, caplog: pytest.LogCaptureFixture, capfd: pytest.CaptureFixture[str]
+    batch: Path,
+    client: TestClient,
+    harness: Harness,
+    caplog: pytest.LogCaptureFixture,
+    capfd: pytest.CaptureFixture[str],
 ) -> None:
     def crashing_ocr(_: Path) -> list[Box]:
         raise ValueError(f"bad amount {CANARY}")
 
+    harness.ocr = crashing_ocr
     caplog.set_level(logging.DEBUG)
-    pdf = next((batch / "scan").glob("*.pdf"))
-    with TestClient(create_app(lambda: crashing_ocr)) as client:
-        res = client.post("/api/extract", files={"file": (pdf.name, pdf.read_bytes(), "application/pdf")})
-    assert res.status_code == 422 and CANARY not in res.text
+    assert _upload(client, next((batch / "scan").glob("*.pdf"))) == 0
     out, err = capfd.readouterr()
     assert CANARY not in caplog.text + out + err
 

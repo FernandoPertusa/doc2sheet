@@ -4,6 +4,7 @@ version = "0.0.0"
 description = "Local payslip-to-Excel pipeline with arithmetic validation"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "dramatiq[redis]>=1.17",
     "fastapi>=0.165.2",
     "numpy>=2.5.5",
     "openpyxl>=3.1",
@@ -12,8 +13,10 @@ dependencies = [
     "pydantic>=2.14.4",
     "pypdfium2>=5.15.2",
     "python-multipart>=0.0.34",
+    "psycopg[binary]>=3.2",
     "pyyaml>=6.0",
     "reportlab>=5.1.3",
+    "sqlalchemy>=2.0.36",
     "uvicorn[standard]>=0.55.0",
 ]
 
@@ -35,7 +38,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["apps/preview/doc2sheet_preview", "packages/schemas/doc2sheet_schemas", "packages/extraction/doc2sheet_extraction", "packages/validation/doc2sheet_validation", "packages/export/doc2sheet_export", "apps/cli/doc2sheet_cli", "tools/generate_payslips", "tools/benchmark_ocr"]
+packages = ["apps/api/doc2sheet_api", "packages/schemas/doc2sheet_schemas", "packages/extraction/doc2sheet_extraction", "packages/validation/doc2sheet_validation", "packages/export/doc2sheet_export", "apps/cli/doc2sheet_cli", "tools/generate_payslips", "tools/benchmark_ocr"]
 
 [tool.ruff]
 line-length = 110
@@ -55,7 +58,7 @@ strict = true
 files = ["tools", "packages", "apps"]
 # Engine runners live in their own uv environments (tools/ocr_engines/*); ruff still lints them.
 exclude = ["^tools/ocr_engines/"]
-mypy_path = "tools/rates:packages/validation/tests"
+mypy_path = "tools/rates:packages/validation/tests:apps/api/tests"
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
@@ -64,5 +67,5 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tools", "packages", "apps"]
-pythonpath = ["tools/rates", "packages/validation/tests"]
+pythonpath = ["tools/rates", "packages/validation/tests", "apps/api/tests"]
 addopts = "-q --import-mode=importlib"

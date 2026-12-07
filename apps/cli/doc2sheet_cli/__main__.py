@@ -11,32 +11,14 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 from doc2sheet_export import Processed, RunError, write_workbook
-from doc2sheet_extraction.extract import Box
-from doc2sheet_extraction.ocr import PaddleWorker
+from doc2sheet_extraction.ocr import LazyOcr, PaddleWorker
 from doc2sheet_extraction.pipeline import Ocr, extract_pdf
 from doc2sheet_extraction.record import sha256, to_record
 from doc2sheet_validation import review
-
-
-class LazyOcr:
-    """Starts the OCR worker only if a scan shows up; native-only batches never load the model."""
-
-    def __init__(self, factory: Callable[[], PaddleWorker]) -> None:
-        self._factory = factory
-        self.worker: PaddleWorker | None = None
-
-    def __call__(self, image: Path) -> list[Box]:
-        if self.worker is None:
-            self.worker = self._factory()
-        return self.worker(image)
-
-    def close(self) -> None:
-        if self.worker is not None:
-            self.worker.close()
 
 
 def run(folder: Path, out: Path, ocr: Ocr | None) -> tuple[list[Processed], list[RunError]]:

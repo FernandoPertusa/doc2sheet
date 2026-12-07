@@ -14,6 +14,7 @@ import json
 import os
 import subprocess
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from doc2sheet_extraction.extract import Box
@@ -96,3 +97,20 @@ class PaddleWorker:
         self.version = str(ready.get("version", self.version))
         self._proc = proc
         return proc
+
+
+class LazyOcr:
+    """Starts the OCR worker only if a scan shows up; native-only batches never load the model."""
+
+    def __init__(self, factory: Callable[[], PaddleWorker]) -> None:
+        self._factory = factory
+        self.worker: PaddleWorker | None = None
+
+    def __call__(self, image: Path) -> list[Box]:
+        if self.worker is None:
+            self.worker = self._factory()
+        return self.worker(image)
+
+    def close(self) -> None:
+        if self.worker is not None:
+            self.worker.close()
