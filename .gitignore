@@ -15,3 +15,5 @@ build/
 # Generated payslips and benchmark output
 /out/
 /data/
+*.tsbuildinfo
+next-env.d.ts
