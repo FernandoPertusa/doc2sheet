@@ -1,0 +1,52 @@
+# Deployed by Coolify (Docker Compose build pack) from this repository. Only `web` gets a domain;
+# Traefik routes the tailnet hostname to it on :80 (Tailscale only, see DECISIONS.md). `api` and
+# `worker` are internal. Postgres and Redis are the Coolify-managed `doc2sheet-db` and
+# `doc2sheet-redis` on the `coolify` network; their URLs are set as environment variables in Coolify.
+services:
+  web:
+    build:
+      context: apps/web
+      args:
+        API_URL: http://api:8000
+    depends_on: [api]
+    mem_limit: 256m
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: deploy/api.Dockerfile
+    environment:
+      DOC2SHEET_DATABASE_URL: ${DOC2SHEET_DATABASE_URL}
+      DOC2SHEET_REDIS_URL: ${DOC2SHEET_REDIS_URL}
+    volumes:
+      - doc2sheet-data:/data
+    networks: [default, coolify]
+    mem_limit: 768m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    build:
+      context: .
+      dockerfile: deploy/api.Dockerfile
+    command: ["dramatiq", "doc2sheet_api.tasks", "--processes", "1", "--threads", "1"]
+    environment:
+      DOC2SHEET_DATABASE_URL: ${DOC2SHEET_DATABASE_URL}
+      DOC2SHEET_REDIS_URL: ${DOC2SHEET_REDIS_URL}
+    volumes:
+      - doc2sheet-data:/data
+    networks: [default, coolify]
+    mem_limit: 3g
+    restart: unless-stopped
+
+volumes:
+  doc2sheet-data:
+
+networks:
+  coolify:
+    external: true
