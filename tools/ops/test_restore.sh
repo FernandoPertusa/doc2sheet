@@ -4,8 +4,11 @@
 #  2. each Postgres dump restores into a throwaway container of the same image,
 #     and every table in the manifest exists with its row count
 #  3. the /data/coolify archive extracts and holds the files needed to rebuild Coolify
-# Usage: test_restore.sh [backup-dir]   (default: newest run under BACKUP_DEST)
-# Run as root. Exit code 0 = restore proven.
+# Usage: test_restore.sh --identity-stdin [backup-dir] < age-private-key
+#   (backup-dir defaults to the newest run under BACKUP_DEST)
+# The private key is not kept on this machine: it is read once from stdin into a root-only file in
+# /dev/shm (RAM), used to decrypt into a scratch dir outside the backup volume, and both are deleted
+# on exit. Run as root. Exit code 0 = restore proven.
 set -euo pipefail
 
 DEST_ROOT="${BACKUP_DEST:-/mnt/c/Backups/doc2sheet}"
@@ -14,6 +17,10 @@ DEST_ROOT="${BACKUP_DEST:-/mnt/c/Backups/doc2sheet}"
 source "$(dirname "$(readlink -f "$0")")/lib.sh"
 
 [[ $EUID -eq 0 ]] || { echo "must run as root" >&2; exit 1; }
+
+[[ "${1:-}" == "--identity-stdin" ]] || { echo "usage: $0 --identity-stdin [backup-dir] < key" >&2; exit 2; }
+shift
+command -v age >/dev/null || { echo "age is not installed" >&2; exit 1; }
 
 run="${1:-$(find "$DEST_ROOT" -mindepth 1 -maxdepth 1 -type d -name '20*' ! -name '*.partial' | sort | tail -1)}"
 [[ -n "$run" && -d "$run" ]] || { echo "no backup run found under $DEST_ROOT" >&2; exit 1; }
@@ -24,14 +31,42 @@ fail() { log "FAIL: $*"; failures=$((failures + 1)); }
 
 restore_container=""
 scratch=""
+plain=""
+identity=""
 cleanup() {
   if [[ -n "$restore_container" ]]; then docker rm -f "$restore_container" >/dev/null 2>&1 || true; fi
   if [[ -n "$scratch" ]]; then rm -rf "$scratch"; fi
+  if [[ -n "$plain" ]]; then rm -rf "$plain"; fi
+  if [[ -n "$identity" ]]; then shred -u "$identity" 2>/dev/null || rm -f "$identity"; fi
 }
 trap cleanup EXIT
 
-# 1. Checksums
+# Key: stdin -> /dev/shm (RAM, root only). Never echoed.
+identity="$(umask 077 && mktemp /dev/shm/doc2sheet-restore.XXXXXX)"
+cat > "$identity"
+grep -q '^AGE-SECRET-KEY-' "$identity" || { echo "stdin does not hold an age identity" >&2; exit 1; }
+exec </dev/null  # nothing below reads the terminal; keep stdin away from docker/psql
+
+# 1. Checksums (of the encrypted files, as stored)
 (cd "$run" && sha256sum --quiet -c SHA256SUMS) || fail "checksum mismatch"
+
+# Decrypt every *.age into a private scratch dir outside the backup volume.
+plain="$(umask 077 && mktemp -d /var/tmp/doc2sheet-restore.XXXXXX)"
+cp "$run/manifest.tsv" "$plain/"
+for f in "$run"/*.age; do
+  # Redirect, not -o: age -o creates no file for an empty plaintext (an app DB with no tables yet).
+  if ! age -d -i "$identity" "$f" > "$plain/$(basename "${f%.age}")"; then
+    log "RESTORE FAILED: cannot decrypt $(basename "$f") with the key given"
+    exit 1
+  fi
+done
+encrypted_ok=1
+for f in "$run"/*; do
+  case "$(basename "$f")" in manifest.tsv|SHA256SUMS|*.age) ;; *) encrypted_ok=0; fail "unencrypted file in backup: $(basename "$f")" ;; esac
+done
+[[ $encrypted_ok -eq 1 ]] && log "all data files are age-encrypted"
+run_dir="$run"
+run="$plain"
 
 # 2. Postgres dumps
 while IFS=$'\t' read -r name image; do
@@ -100,8 +135,8 @@ done
 [[ -n "$(find "$scratch/coolify/ssh/keys" -type f -print -quit)" ]] || fail "archive missing Coolify SSH key"
 
 if [[ $failures -eq 0 ]]; then
-  log "RESTORE OK: $run"
+  log "RESTORE OK: $run_dir"
 else
-  log "RESTORE FAILED ($failures problems): $run"
+  log "RESTORE FAILED ($failures problems): $run_dir"
   exit 1
 fi

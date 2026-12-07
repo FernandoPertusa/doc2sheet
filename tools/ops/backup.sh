@@ -4,16 +4,26 @@
 #  - tar of /data/coolify (Coolify config, SSH keys, proxy, .env)
 #  - a manifest with the source image and exact row counts per table, used by test_restore.sh
 # Run as root. Destination defaults to /mnt/c/Backups/doc2sheet; keeps RETENTION_DAYS of runs.
+#
+# Encryption: every file except manifest.tsv (container name + image) and SHA256SUMS is encrypted
+# with age to the public key(s) in AGE_RECIPIENTS. Data is streamed through age, so no plaintext is
+# ever written to the destination. The private key is not on this machine. No recipients file, no
+# backup: the script refuses to fall back to plaintext.
 set -euo pipefail
 
 DEST_ROOT="${BACKUP_DEST:-/mnt/c/Backups/doc2sheet}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 COOLIFY_DATA="${COOLIFY_DATA:-/data/coolify}"
+AGE_RECIPIENTS="${AGE_RECIPIENTS:-/etc/doc2sheet/backup-recipients.txt}"
 
 # shellcheck source=tools/ops/lib.sh
 source "$(dirname "$(readlink -f "$0")")/lib.sh"
 
 [[ $EUID -eq 0 ]] || { echo "must run as root" >&2; exit 1; }
+command -v age >/dev/null || { echo "age is not installed" >&2; exit 1; }
+grep -q '^age1' "$AGE_RECIPIENTS" 2>/dev/null || { echo "no age recipient in $AGE_RECIPIENTS: refusing to write a plaintext backup" >&2; exit 1; }
+
+seal() { age -R "$AGE_RECIPIENTS" -o "$1"; }  # stdin -> encrypted file $1
 
 stamp="$(date +%Y%m%d-%H%M%S)"
 dest="$DEST_ROOT/$stamp.partial"
@@ -31,19 +41,20 @@ for c in "${pg_containers[@]}"; do
 
   # Row counts first (manifest), then the dump. The container's own POSTGRES_USER is used;
   # no credential leaves the container.
-  : > "$dest/pg-$c.counts.tsv"
-  list_databases "$c" > "$dest/pg-$c.databases.txt"
+  databases="$(list_databases "$c")"
+  seal "$dest/pg-$c.databases.txt.age" <<<"$databases"
   while read -r db; do
-    count_rows "$c" "$db" >> "$dest/pg-$c.counts.tsv"
-  done < "$dest/pg-$c.databases.txt"
+    count_rows "$c" "$db"
+  done <<<"$databases" | seal "$dest/pg-$c.counts.tsv.age"
 
-  docker exec "$c" sh -c 'pg_dumpall -U "$POSTGRES_USER" --clean --if-exists' | gzip -6 > "$dest/pg-$c.sql.gz"
+  docker exec "$c" sh -c 'pg_dumpall -U "$POSTGRES_USER" --clean --if-exists' | gzip -6 | seal "$dest/pg-$c.sql.gz.age"
   printf '%s\t%s\n' "$c" "$image" >> "$dest/manifest.tsv"
 done
 
 log "archiving $COOLIFY_DATA"
 # ssh/mux holds live SSH control sockets, which tar cannot archive and Coolify recreates.
-tar -C "$(dirname "$COOLIFY_DATA")" --exclude="$(basename "$COOLIFY_DATA")/ssh/mux/*" -czf "$dest/coolify-data.tar.gz" "$(basename "$COOLIFY_DATA")"
+tar -C "$(dirname "$COOLIFY_DATA")" --exclude="$(basename "$COOLIFY_DATA")/ssh/mux/*" -czf - "$(basename "$COOLIFY_DATA")" \
+  | seal "$dest/coolify-data.tar.gz.age"
 
 (cd "$dest" && sha256sum -- * > SHA256SUMS)
 mv "$dest" "$DEST_ROOT/$stamp"

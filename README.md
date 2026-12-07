@@ -113,8 +113,15 @@ sudo install -m 0755 tools/ops/{backup,test_restore,lib}.sh /usr/local/lib/doc2s
 
 - `/etc/cron.d/doc2sheet-backup` runs `backup.sh` nightly at 03:30 → `/mnt/c/Backups/doc2sheet/<timestamp>/`, log in `/var/log/doc2sheet-backup.log`, 14 days kept.
 - Each run: `pg_dumpall` of every running Postgres container, per-table row counts, tar of `/data/coolify`, `SHA256SUMS`.
-- Prove a run restores: `sudo /usr/local/lib/doc2sheet-ops/test_restore.sh [run-dir]` (defaults to the newest). Restores into a throwaway container of the same image, with no network, and checks the tables and the archive.
-- Real restore of Coolify: reinstall Coolify, stop it, extract `coolify-data.tar.gz` over `/data`, then pipe `pg-coolify-db.sql.gz` into `coolify-db` with `psql`, and start Coolify.
+- Encrypted with `age` to the public key in `/etc/doc2sheet/backup-recipients.txt` (no key, no backup). The private key is only on the owner's Mac: `~/.config/doc2sheet/backup-age.key` (keep a second copy in the password manager; without it no backup can be read).
+- Prove a run restores, from the Mac (the key goes over SSH stdin into RAM on the mini and is shredded after):
+
+  ```bash
+  ssh mini "bash -c \"sudo -n /usr/local/lib/doc2sheet-ops/test_restore.sh --identity-stdin\"" < ~/.config/doc2sheet/backup-age.key
+  ```
+
+  Defaults to the newest run (pass a run dir after `--identity-stdin` for another). Restores into a throwaway container of the same image, with no network, and checks the tables and the archive.
+- Real restore of Coolify: decrypt with `age -d -i backup-age.key` (on the Mac or with the key in RAM), reinstall Coolify, stop it, extract `coolify-data.tar.gz` over `/data`, then pipe `pg-coolify-db.sql.gz` into `coolify-db` with `psql`, and start Coolify.
 
 Off-machine copy (Mac, weekly pull over Tailscale):
 

@@ -40,12 +40,14 @@
 - [ ] Generator daily groups (8-11) and partial months: check 9/10 cover them in unit tests only
 - [ ] Horas extra cotización and solidaridad are not checked (not in §6)
 ## Phase 3 — API, queue, review web
-- [ ] **Before Phase 3 starts:** encrypt backup archives with `age` in `backup.sh` (public key on the mini, private key off the mini), and make `test_restore.sh` decrypt first. `/mnt/c` ignores `chmod`, so Coolify's `.env` in the tar is readable by the Windows user today.
+- [x] Backups encrypted with `age` (public key on the mini, private key on the owner's Mac); `test_restore.sh --identity-stdin` decrypts first; real run restored OK 2026-12-07
+- [ ] Owner: copy `~/.config/doc2sheet/backup-age.key` to the password manager (only copy today)
+- [ ] Owner decision: delete the four plaintext runs from before encryption (`/mnt/c/Backups/doc2sheet/20261206-*`, `20261207-033001`); they hold Coolify's `.env` readable from Windows
 ## Phase 4 — invoices
 
 ## Tech debt
 - The preview has no guard against real documents being uploaded (it cannot tell them apart). Phase 3 should show a "synthetic data only" notice at the upload point.
-- `/mnt/c` (drvfs) ignores `chmod`: backups, including Coolify's `.env` inside the tar, are readable by the Windows user and any WSL user. Fix scheduled before Phase 3 (`age`, see above).
+- `/mnt/c` (drvfs) ignores `chmod`: runs from 2026-12-07 12:11 on are encrypted; older plaintext runs remain until the owner decides (see above) or retention removes them (14 days).
 - Backup file names use the container name, which for Coolify-managed DBs is the resource UUID (`pg-1hms9wuhevvwjkohrdttwcyr.*` = `doc2sheet-db`). Readable enough for now; map to resource names if more DBs appear.
 - Backup scripts are copied to `/usr/local/lib/doc2sheet-ops/` by hand; re-copy after changing them.
 - The preview service runs from the git working tree, so it serves whatever branch is checked out. Fine while provisional; Phase 3 deploys through Coolify.

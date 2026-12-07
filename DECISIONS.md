@@ -176,3 +176,11 @@ Acceptance (2026-12-07, mini, seed 42, all six layouts):
 Every planted error was caught, on native and on scanned PDFs, by its own check. Every OCR misread was amber; none was exported as validated.
 
 Fixed on the way: in the `columns` layout the longest líquido label ("Líquido total a percibir") overflowed into its amount, so the text layer merged them; a generator test now checks every total and base is a word of its own over several seeds.
+
+## 2026-12-07 — Backups encrypted with age
+
+- `backup.sh` streams every dump, the counts, the database lists and the `/data/coolify` tar through `age` to the recipient in `/etc/doc2sheet/backup-recipients.txt`; plaintext never reaches `/mnt/c`. Only `manifest.tsv` (container name + image) and `SHA256SUMS` (of the ciphertext) stay in clear. With no recipient the script refuses to run rather than write plaintext.
+- Key pair generated on the owner's Mac (`~/.config/doc2sheet/backup-age.key`, mode 600). Classic X25519 (`age-keygen -pq=false`): the mini's apt `age` 1.1.1 does not support the post-quantum keys age 1.4 makes by default; a hand-installed newer binary was not worth it for this.
+- `test_restore.sh --identity-stdin` reads the private key from stdin into a root-only file in `/dev/shm`, decrypts into `/var/tmp`, runs the same restore checks, and shreds both on exit. It also fails on any unencrypted data file in a run, and on a key that cannot decrypt.
+- Verified: refuses without a recipient; real run on `/mnt/c` holds only `.age` data; restore OK with the right key (coolify-db 90 tables, doc2sheet-db databases); fails with a wrong key, with a non-key on stdin, with a stray plaintext file, and with a tampered ciphertext; no key, scratch dir or container left behind.
+- Losing the private key makes every backup unreadable: the owner keeps a second copy offline (password manager).
