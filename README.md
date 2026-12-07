@@ -66,6 +66,16 @@ uv run python -m benchmark_ocr render                       # deskewed scan page
 uv run python -m benchmark_ocr report                       # table + out/bench/report.json
 ```
 
+The generator's default batch is the four Phase 1 layouts. Two more families (`footbases`, `abbrev`) are
+selected explicitly, and benchmarked in their own folders:
+
+```bash
+uv run python -m generate_payslips --out out/synthetic-new --layouts footbases,abbrev   # or --layouts all
+uv run python -m benchmark_ocr render --data out/synthetic-new --bench out/bench-new
+(cd tools/ocr_engines/paddle && uv run python run.py --bench ../../../out/bench-new --mode ocr)
+uv run python -m benchmark_ocr report --data out/synthetic-new --bench out/bench-new
+```
+
 GLM-OCR weights are downloaded once, pinned by revision (see `tools/ocr_engines/glm/run.py`); inference
 runs with `HF_HUB_OFFLINE=1`.
 

@@ -29,6 +29,8 @@
 - [x] Preview page on branch `feat/preview-ui` (`apps/preview`), running as `doc2sheet-preview.service` at `http://claudia-bot.tail2b4d3d.ts.net:8090`
 - [ ] Preview: multi-page PDFs (only page 1 is read today)
 - [x] Preview never logs extracted content (parsers silenced, exceptions reduced to type, worker stderr dropped; canary tests)
+- [x] Generator families `footbases` (employer bases table repeating deduction labels) and `abbrev` (truncated labels); extractor bases-table zone and abbreviations; benchmark on the new families in DECISIONS.md
+- [ ] Owner decision: count amount columns per section (fixes abbrev native 93.9% -> 100%; patch in `out/compare/per-section-columns.patch`, test marked xfail until then)
 - [ ] Phase 2: schema, validation engine with the 10 checks of §6, Excel exporter. Add each validation to the preview page as green/amber per field as it lands.
 
 ## Phase 2 — CLI

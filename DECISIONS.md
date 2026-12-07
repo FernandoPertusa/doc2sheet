@@ -126,3 +126,29 @@ Guard, so this cannot leak by a later change:
 - A filter on every service log handler reduces attached exceptions to their type name: no message, no traceback.
 - The OCR worker's stderr is discarded (Paddle can print recognised text) and its error replies carry only the exception type. API error responses carry only the type too.
 - Canary tests: synthetic identifiers and amounts, and a planted marker string in OCR and parser errors, must not appear in captured logs, stdout or stderr.
+
+## 2026-12-07 — Two more payslip families: footbases and abbrev
+
+Owner request: imitate the structure of real Spanish payslips the four layouts do not cover. Both are invented; no real document was used or copied.
+- `footbases`: deductions print only their amount; base, employer rate and employer contribution sit in a table at the foot that repeats the deduction labels. base_cc / base_cp have no label of their own. Employer rates come from `config/rates/2026.yaml`; the AT/EP row prints its base only, because the AT/EP premium (tarifa de primas) is not in the rates file.
+- `abbrev`: truncated labels ("T. DEVENGADO", "T. A DEDUCIR", "C. COMUNES"), base left of the concept, rate without "%" in the price column, totals and bases as label/value runs on one row.
+- Selected with `--layouts`; the default stays the four Phase 1 layouts, so `--seed 42` still reproduces the benchmark set byte for byte (checked against yesterday's ground truth).
+- Abbreviations live in a separate `short:` section of `config/concepts.yaml`, so the full-synonym lists, and therefore the labels the original layouts draw, are unchanged.
+
+## 2026-12-07 — Extractor: bases-table zone
+
+The same label is a worker deduction in the deductions block and a base in the employer table. The extractor now has a third section, `bases_table`, opened by a header from `concepts.yaml` (`bases_table.headers`) or, if OCR loses the header, by a deduction label that repeats after a total. Inside it a deduction label maps to the base it carries (`bases_table.carries`), takes its row's first amount, and consumes the rest of the row (employer rate and share), so they cannot leak into another field. Employer-only rows (AT y EP, FOGASA, total) are in the same file. No label is hardcoded in Python.
+
+Also fixed: a separate "%" made the amount before it a rate even when it belonged to the next label ("Base retención 1.547,45   % IRPF 9,13"); it now has to be within 2% of page width of the number.
+
+Benchmark, 20 new payslips (10 footbases + 10 abbrev, seed 42), same engines and settings as Phase 1. Field accuracy / precision / payslips fully correct:
+
+| Path / engine | Phase 1 set (4 layouts) | New families, old extractor | New families, new extractor |
+|---|---|---|---|
+| native | 100.0% / 100.0% / 20 | 61.3% / 96.6% / 0 | 97.0% / 97.0% / 18 |
+| PaddleOCR PP-OCRv6 medium | 99.1% / 99.8% / 17 | 59.2% / 94.9% / 0 | 91.5% / 93.9% / 8 |
+| SumoOCR tiny | 96.8% / 99.8% / 11 | 60.9% / 96.3% / 0 | 94.2% / 95.5% / 11 |
+
+The Phase 1 set is unchanged by the extractor change (same numbers). Paddle s/page on the new set: 6.65 (5.83 on the Phase 1 set).
+
+By family (new extractor): footbases native 100%, Paddle 97.9%; abbrev native 93.9%, Paddle 84.8%. Remaining native errors are all in the two abbrev payslips with horas extra: the price column, which holds the deduction rates without "%" plus the hours price, has more values than the deductions column, so the extractor reads the rate as the deduction. Counting amount columns per section (devengos / deducciones) fixes it in the experiment: native 100% / 100% / 20, Paddle 94.2% / 96.7% / 9, Sumo 97.0% / 98.3% / 12, Phase 1 set unchanged. Not applied: outside the requested scope, pending owner decision.

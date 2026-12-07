@@ -4,8 +4,12 @@ Engine-agnostic on purpose: it sees word tokens with page-normalised x/y (0-1000
 between engines come from OCR quality, not from the parser. It is a seed for layer 3, not layer 3.
 
 1. Rows: tokens grouped by vertical centre, sorted left to right.
-2. Labels: synonyms from config/concepts.yaml matched as normalised token sequences, longest first.
-3. Section: devengos until the first deduction-only concept, deducciones after it.
+2. Labels: synonyms and abbreviations from config/concepts.yaml matched as normalised token
+   sequences, longest first.
+3. Section: devengos until the first deduction-only concept, deducciones after it, bases table after
+   its header, or after a total once a deduction label repeats. In the bases table a deduction label
+   names a base, not a deduction: its row's first amount is the base it carries (concepts.yaml
+   `bases_table.carries`), and the row's other amounts (employer rate and share) are consumed.
 4. In-row values: amounts right of a label and left of the next label. For concept rows, the amount
    in the page's most frequent "amount column" (right edge) wins: that skips units, prices, bases,
    and values of a sidebar that shares the row.
@@ -35,6 +39,7 @@ NAF = re.compile(r"(?<!\d)\d{12}(?!\d)")
 CCC = re.compile(r"(?<!\d)\d{11}(?!\d)")
 DIAS_LABELS = ("dias", "total dias")
 COLUMN_TOLERANCE = 6.0  # in 1/1000 of page width
+PERCENT_GAP = 20.0  # a separate "%" marks the amount before it as a rate only this close (1/1000 width)
 
 
 @dataclass(frozen=True)
@@ -63,7 +68,7 @@ class Token:
 @dataclass
 class Label:
     key: str  # canonical field key, e.g. "devengos.salario_base", "base_cc", "dias"
-    kind: str  # "concept" | "total" | "base" | "dias"
+    kind: str  # "concept" | "total" | "base" | "dias" | "table" (a bases-table row; key "" = not reported)
     row: int
     x0: float
     x1: float
@@ -130,8 +135,11 @@ def _rows(tokens: list[Token], tolerance: float) -> list[list[Token]]:
             rows.append([t])
     for row in rows:
         row.sort(key=lambda t: t.x0)
-        for i, t in enumerate(row):  # "21,27" followed by a separate "%" token is a rate
-            if t.amount is not None and i + 1 < len(row) and row[i + 1].text.startswith("%"):
+        for i, t in enumerate(row):  # "21,27" followed closely by a separate "%" token is a rate
+            if t.amount is None or i + 1 >= len(row):
+                continue
+            nxt = row[i + 1]
+            if nxt.text.startswith("%") and nxt.x0 - t.x1 <= PERCENT_GAP:  # not "1.547,45   % IRPF 9,13"
                 t.is_rate = True
     return rows
 
@@ -140,20 +148,34 @@ def _rows(tokens: list[Token], tolerance: float) -> list[list[Token]]:
 class _Synonyms:
     def __init__(self) -> None:
         c = load_concepts()
-        self.sections: dict[str, list[tuple[list[str], str, str]]] = {"devengos": [], "deducciones": []}
+        self.sections: dict[str, list[tuple[list[str], str, str]]] = {
+            "devengos": [],
+            "deducciones": [],
+            "bases_table": [],
+        }
         common: list[tuple[list[str], str, str]] = []
         for concept, (_, syn) in c.devengos.items():
             self.sections["devengos"] += [
-                (normalize_label(s).split(), f"devengos.{concept}", "concept") for s in syn
+                (normalize_label(s).split(), f"devengos.{concept}", "concept")
+                for s in c.labels_for(concept, syn)
             ]
         for concept, syn in c.deducciones.items():
+            labels = c.labels_for(concept, syn)
             self.sections["deducciones"] += [
-                (normalize_label(s).split(), f"deducciones.{concept}", "concept") for s in syn
+                (normalize_label(s).split(), f"deducciones.{concept}", "concept") for s in labels
             ]
+            if concept in c.bases_table.carries:
+                carried = c.bases_table.carries[concept] or ""
+                table = self.sections["bases_table"]
+                table += [(normalize_label(s).split(), carried, "table") for s in labels]
+        for carried_or_none, syn in c.bases_table.employer_rows.values():
+            row_key = carried_or_none or ""
+            self.sections["bases_table"] += [(normalize_label(s).split(), row_key, "table") for s in syn]
+        self.table_headers = [(normalize_label(s).split(), "", "header") for s in c.bases_table.headers]
         for key, syn in c.totals.items():
-            common += [(normalize_label(s).split(), key, "total") for s in syn]
+            common += [(normalize_label(s).split(), key, "total") for s in c.labels_for(key, syn)]
         for key, syn in c.bases.items():
-            common += [(normalize_label(s).split(), key, "base") for s in syn]
+            common += [(normalize_label(s).split(), key, "base") for s in c.labels_for(key, syn)]
         common += [(s.split(), "dias", "dias") for s in DIAS_LABELS]
         # A deduction concept switches the section only if none of its synonyms is also a devengo label
         # ("Horas extraordinarias" is both).
@@ -193,11 +215,20 @@ def extract(rows: list[list[Token]]) -> Extracted:
     out = Extracted()
     section = "devengos"
     labels: list[Label] = []
+    deductions_seen: set[str] = set()
+    total_seen = False
     for r, row in enumerate(rows):
+        if section != "bases_table":
+            as_deductions = _find_labels(row, r, syn.sections["deducciones"])
+            repeated = {lab.key for lab in as_deductions if lab.kind == "concept"} & deductions_seen
+            if _find_labels(row, r, syn.table_headers) or (total_seen and repeated):
+                section = "bases_table"
+            elif any(lab.key in syn.deduction_only for lab in as_deductions):
+                section = "deducciones"
         found = _find_labels(row, r, syn.sections[section])
-        if any(lab.key in syn.deduction_only for lab in _find_labels(row, r, syn.sections["deducciones"])):
-            section = "deducciones"
-            found = _find_labels(row, r, syn.sections[section])
+        if section == "deducciones":
+            deductions_seen |= {lab.key for lab in found if lab.kind == "concept"}
+        total_seen = total_seen or any(lab.kind == "total" for lab in found)
         labels += found
 
     columns = _amount_columns(rows, [lab for lab in labels if lab.kind == "concept"])
@@ -205,6 +236,14 @@ def extract(rows: list[list[Token]]) -> Extracted:
     for lab in labels:
         row = rows[lab.row]
         nxt = min((o.x0 for o in labels if o.row == lab.row and o.x0 > lab.x0), default=1e9)
+        if lab.kind == "table":  # base column first; employer rate and share are consumed, not reported
+            amounts = [t for t in row[lab.end + 1 :] if t.x0 < nxt and not t.claimed and t.amount is not None]
+            for t in amounts:
+                t.claimed = True
+            bases = [t for t in amounts if not t.is_rate]
+            if lab.key and bases:
+                out.fields.setdefault(lab.key, bases[0].amount)
+            continue
         candidates = [t for t in row[lab.end + 1 :] if t.x0 < nxt and not t.claimed and _fits(lab, t)]
         if lab.kind == "concept" and len(candidates) > 1:
             candidates.sort(key=lambda t: (columns[_column(t.x1)], t.x1))

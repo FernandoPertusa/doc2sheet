@@ -65,6 +65,50 @@ def test_labels_above_values_in_boxes_map_by_position() -> None:
     assert f["tipo_irpf"] == Decimal("21.27")
 
 
+def test_bases_table_label_is_a_base_not_a_deduction() -> None:
+    """The same label as a worker deduction above and as a row of the employer table below."""
+    rows = _rows(
+        (100, [(50, "Contingencias comunes"), (950, "83,86")]),
+        (115, [(50, "Desempleo"), (950, "27,66")]),
+        (130, [(50, "Total devengado"), (800, "1.793,75")]),
+        (160, [(50, "Contingencias comunes"), (500, "1.784,26"), (700, "23,60"), (950, "421,09")]),
+        (175, [(50, "Desempleo"), (500, "1.784,26"), (700, "5,50"), (950, "98,13")]),
+    )
+    f = extract(rows).fields
+    assert f["deducciones.contingencias_comunes"] == Decimal("83.86")
+    assert f["deducciones.desempleo"] == Decimal("27.66")
+    assert f["base_cc"] == Decimal("1784.26") and f["base_cp"] == Decimal("1784.26")
+    assert Decimal("421.09") not in f.values() and Decimal("98.13") not in f.values()
+
+
+def test_bases_table_header_opens_the_table_even_without_a_repeat() -> None:
+    rows = _rows(
+        (100, [(50, "Accidentes de trabajo"), (500, "1.700,00")]),  # before the header: not a base
+        (130, [(50, "Determinación de las bases de cotización")]),
+        (145, [(50, "FOGASA"), (500, "1.650,00"), (700, "0,20"), (950, "3,30")]),
+    )
+    f = extract(rows).fields
+    assert f["base_cp"] == Decimal("1650.00")
+
+
+def test_abbreviated_labels() -> None:
+    rows = _rows(
+        (100, [(50, "S. BASE"), (700, "1.585,25")]),
+        (115, [(50, "CONT. COM."), (950, "92,00")]),
+        (130, [(50, "T. DEVENGOS"), (300, "1.684,99"), (350, "TOT. A DEDUCIR"), (600, "360,78")]),
+    )
+    f = extract(rows).fields
+    assert f["devengos.salario_base"] == Decimal("1585.25")
+    assert f["deducciones.contingencias_comunes"] == Decimal("92.00")
+    assert (f["total_devengado"], f["total_deducir"]) == (Decimal("1684.99"), Decimal("360.78"))
+
+
+def test_percent_sign_of_the_next_label_does_not_make_a_rate() -> None:
+    rows = _rows((100, [(50, "Base retención"), (300, "1.547,45"), (400, "%"), (420, "IRPF"), (900, "9,13")]))
+    f = extract(rows).fields
+    assert f["base_irpf"] == Decimal("1547.45") and f["tipo_irpf"] == Decimal("9.13")
+
+
 def test_markdown_text_without_boxes() -> None:
     text = (
         "| Concepto | Importe |\n|---|---|\n| Salario base | 1.234,56 |\n| Líquido a percibir | 1.000,00 € |"
@@ -93,6 +137,14 @@ def batch(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return out
 
 
+@pytest.fixture(scope="module")
+def new_families(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("bench-new")
+    args = ["--out", str(out), "--count", "20", "--seed", "42", "--layouts", "footbases,abbrev"]
+    assert generate(args) == 0
+    return out
+
+
 def test_native_layer_reads_every_field_of_every_layout(batch: Path) -> None:
     """Regression guard: on native PDFs the extractor is the ceiling of the benchmark; keep it at 100%."""
     for truth_file in sorted((batch / "truth").glob("*.json")):
@@ -113,3 +165,28 @@ def test_nif_glued_to_cif_is_rejected_by_check_letter() -> None:
     text = "CIFB16945222CCC25466362317\nNIF: 10076758K"
     f = extract(tokens_from_text(text)).fields
     assert f["nif"] == "10076758K" and f["cif"] == "B16945222"
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        "footbases",
+        pytest.param(
+            "abbrev",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="rate printed without % in the price column outvotes the deductions column when "
+                "horas extra add a price (TODO.md)",
+            ),
+        ),
+    ],
+)
+def test_native_layer_reads_every_field_of_the_new_families(new_families: Path, layout: str) -> None:
+    for truth_file in sorted((new_families / "truth").glob("*.json")):
+        truth = json.loads(truth_file.read_text())
+        if truth["layout"] != layout:
+            continue
+        native = read_native(new_families / "native" / f"{truth['id']}.pdf")
+        fields = extract(tokens_from_boxes(native.boxes, native.width, native.height))
+        wrong = [f for f in score(Payslip.model_validate(truth["payslip"]), fields) if not f.correct]
+        assert wrong == [], (truth["id"], wrong[:3])
