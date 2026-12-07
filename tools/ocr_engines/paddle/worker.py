@@ -6,8 +6,9 @@ does not (see DECISIONS.md). The model loads once; each request is one image pat
   request:  {"image": "/abs/path/page.png"}
   response: {"boxes": [{"text", "x0", "y0", "x1", "y1"}], "seconds": float}  |  {"error": "<ExcType>"}
 
-The first line written is {"ready": true}. Logs from Paddle go to stderr, never stdout; the app
-discards that stderr. Errors carry only the exception type, never its message (it may quote content).
+The first line written is {"ready": true, "engine": str, "version": str}. Logs from Paddle go to
+stderr, never stdout; the app discards that stderr. Errors carry only the exception type, never its
+message (it may quote content).
 """
 
 from __future__ import annotations
@@ -16,8 +17,9 @@ import json
 import os
 import sys
 import time
+from importlib.metadata import version
 
-from run import OCR_SETTINGS, PaddleOCR, ocr_boxes
+from run import OCR_MODELS, OCR_SETTINGS, PaddleOCR, ocr_boxes
 
 
 def main() -> None:
@@ -27,7 +29,13 @@ def main() -> None:
     os.dup2(2, 1)
     sys.stdout = sys.stderr
     ocr = PaddleOCR(**OCR_SETTINGS)
-    out.write(json.dumps({"ready": True}) + "\n")
+    models = ", ".join(str(v) for v in OCR_MODELS.values())
+    ready = {
+        "ready": True,
+        "engine": "PaddleOCR (OCR only)",
+        "version": f"paddleocr {version('paddleocr')}; {models}",
+    }
+    out.write(json.dumps(ready) + "\n")
     out.flush()
     for line in sys.stdin:
         try:

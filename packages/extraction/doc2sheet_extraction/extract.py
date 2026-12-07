@@ -16,6 +16,10 @@ between engines come from OCR quality, not from the parser. It is a seed for lay
 5. Labels left without a value take the nearest unclaimed amount one row away, then two rows away,
    that starts at or right of the label (bases in boxes, totals printed under their amounts).
 6. Identifiers by regex; the period is the first pair (day 1, last days of the same month).
+
+Every field also records where its value was read (box in 1/1000 of page width/height), the label it
+was read under, and a confidence: the lowest recognition score of the tokens involved (1.0 for a
+native text layer).
 """
 
 from __future__ import annotations
@@ -37,7 +41,8 @@ NIF = re.compile(r"(?<!\d)\d{8}[A-Z](?![0-9a-z])")
 CIF = re.compile(r"[ABCDEFGHJNPQRSUVW]\d{7}[0-9A-J](?!\d)")
 NAF = re.compile(r"(?<!\d)\d{12}(?!\d)")
 CCC = re.compile(r"(?<!\d)\d{11}(?!\d)")
-DIAS_LABELS = ("dias", "total dias")
+# Integer header fields read through a label, with their valid range.
+INT_RANGES = {"dias": (1, 31), "grupo": (1, 11)}
 COLUMN_TOLERANCE = 6.0  # in 1/1000 of page width
 PERCENT_GAP = 20.0  # a separate "%" marks the amount before it as a rate only this close (1/1000 width)
 
@@ -51,6 +56,10 @@ class Box:
     y0: float
     x1: float
     y1: float
+    score: float = 1.0  # recognition confidence; 1.0 for a native text layer
+
+
+BBox = tuple[float, float, float, float]  # x0, y0, x1, y1 in 1/1000 of page width / height
 
 
 @dataclass
@@ -59,6 +68,9 @@ class Token:
     x0: float
     x1: float
     y: float
+    y0: float = 0.0
+    y1: float = 0.0
+    score: float = 1.0
     norm: str = ""
     amount: Decimal | None = None
     is_rate: bool = False
@@ -68,17 +80,32 @@ class Token:
 @dataclass
 class Label:
     key: str  # canonical field key, e.g. "devengos.salario_base", "base_cc", "dias"
-    kind: str  # "concept" | "total" | "base" | "dias" | "table" (a bases-table row; key "" = not reported)
+    kind: str  # "concept" | "total" | "base" | "int" | "hours" | "table" (bases-table row; key "" = unused)
     row: int
     x0: float
     x1: float
     start: int  # token index span in the row
     end: int
+    text: str = ""  # the label as printed
+    score: float = 1.0
 
 
 @dataclass
 class Extracted:
     fields: dict[str, object] = field(default_factory=dict)
+    boxes: dict[str, BBox] = field(default_factory=dict)  # where each value was read
+    labels: dict[str, str] = field(default_factory=dict)  # the label it was read under, as printed
+    confidence: dict[str, float] = field(default_factory=dict)
+
+    def put(self, key: str, value: object, token: Token, label: Label | None = None) -> None:
+        """First reading wins (setdefault semantics), with its box, label and confidence."""
+        if key in self.fields:
+            return
+        self.fields[key] = value
+        self.boxes[key] = (round(token.x0, 1), round(token.y0, 1), round(token.x1, 1), round(token.y1, 1))
+        if label is not None:
+            self.labels[key] = label.text
+        self.confidence[key] = round(min(token.score, label.score if label else 1.0), 4)
 
 
 # ------------------------------------------------------------------------------------- tokens and rows
@@ -97,7 +124,9 @@ def tokens_from_boxes(boxes: list[Box], width: float, height: float) -> list[lis
             cursor = at + len(w)
             x0 = b.x0 + (b.x1 - b.x0) * at / total
             x1 = b.x0 + (b.x1 - b.x0) * cursor / total
-            tokens.append(_token(w, x0 / width * 1000, x1 / width * 1000, (b.y0 + b.y1) / 2 / height * 1000))
+            t = _token(w, x0 / width * 1000, x1 / width * 1000, (b.y0 + b.y1) / 2 / height * 1000)
+            t.y0, t.y1, t.score = b.y0 / height * 1000, b.y1 / height * 1000, b.score
+            tokens.append(t)
     heights = sorted((b.y1 - b.y0) / height * 1000 for b in boxes) or [10.0]
     return _rows(tokens, max(heights[len(heights) // 2] * 0.55, 1.0))
 
@@ -112,7 +141,9 @@ def tokens_from_text(text: str) -> list[list[Token]]:
         line = re.sub(r"\s*\|\s*", "   ", line).strip()
         row = []
         for m in re.finditer(r"\S+", line):
-            row.append(_token(m.group(0), m.start() * 6.0, m.end() * 6.0, float(len(rows))))
+            t = _token(m.group(0), m.start() * 6.0, m.end() * 6.0, float(len(rows)))
+            t.y0, t.y1 = t.y - 0.5, t.y + 0.5
+            row.append(t)
         rows.append(row)
     return rows
 
@@ -176,7 +207,9 @@ class _Synonyms:
             common += [(normalize_label(s).split(), key, "total") for s in c.labels_for(key, syn)]
         for key, syn in c.bases.items():
             common += [(normalize_label(s).split(), key, "base") for s in c.labels_for(key, syn)]
-        common += [(s.split(), "dias", "dias") for s in DIAS_LABELS]
+        for key, syn in c.header.items():
+            kind = "int" if key in INT_RANGES else "hours"
+            common += [(normalize_label(s).split(), key, kind) for s in syn]
         # A deduction concept switches the section only if none of its synonyms is also a devengo label
         # ("Horas extraordinarias" is both).
         dev_words = {" ".join(w) for w, _, _ in self.sections["devengos"]}
@@ -205,7 +238,9 @@ def _find_labels(row: list[Token], r: int, synonyms: list[tuple[list[str], str, 
             if joined == target and not taken & span:
                 taken |= span
                 first, last = words[j][0], words[k - 1][0]
-                found.append(Label(key, kind, r, row[first].x0, row[last].x1, first, last))
+                printed = row[first : last + 1]
+                text, score = " ".join(t.text for t in printed), min(t.score for t in printed)
+                found.append(Label(key, kind, r, row[first].x0, row[last].x1, first, last, text, score))
     return sorted(found, key=lambda lab: lab.x0)
 
 
@@ -242,16 +277,16 @@ def extract(rows: list[list[Token]]) -> Extracted:
                 t.claimed = True
             bases = [t for t in amounts if not t.is_rate]
             if lab.key and bases:
-                out.fields.setdefault(lab.key, bases[0].amount)
+                out.put(lab.key, bases[0].amount, bases[0], lab)
             continue
         candidates = [t for t in row[lab.end + 1 :] if t.x0 < nxt and not t.claimed and _fits(lab, t)]
         if lab.kind == "concept" and len(candidates) > 1:
             section_columns = columns[lab.key.split(".")[0]]
             candidates.sort(key=lambda t: (section_columns[_column(t.x1)], t.x1))
         if candidates:
-            chosen = candidates[-1] if lab.kind != "dias" else candidates[0]
+            chosen = candidates[-1] if lab.kind != "int" else candidates[0]
             chosen.claimed = True
-            out.fields.setdefault(lab.key, _value(lab, chosen))
+            out.put(lab.key, _value(lab, chosen), chosen, lab)
         else:
             pending.append(lab)
 
@@ -268,23 +303,24 @@ def extract(rows: list[list[Token]]) -> Extracted:
                 centre = (lab.x0 + lab.x1) / 2
                 chosen = min(near, key=lambda t: abs((t.x0 + t.x1) / 2 - centre))
                 chosen.claimed = True
-                out.fields.setdefault(lab.key, _value(lab, chosen))
+                out.put(lab.key, _value(lab, chosen), chosen, lab)
                 break
 
-    _ids("\n".join(" ".join(t.text for t in row) for row in rows), out)
+    _ids(rows, out)
     return out
 
 
 def _fits(lab: Label, t: Token) -> bool:
-    if lab.kind == "dias":
-        return t.amount is None and t.text.isdigit() and 1 <= int(t.text) <= 31
+    if lab.kind == "int":
+        low, high = INT_RANGES[lab.key]
+        return t.amount is None and t.text.isdigit() and low <= int(t.text) <= high
     if t.amount is None:
         return False
     return t.is_rate == (lab.key == "tipo_irpf") or (lab.key == "tipo_irpf" and t.amount < 100)
 
 
 def _value(lab: Label, t: Token) -> object:
-    return int(t.text) if lab.kind == "dias" else t.amount
+    return int(t.text) if lab.kind == "int" else t.amount
 
 
 def _column(x1: float) -> int:
@@ -305,7 +341,32 @@ def _amount_columns(rows: list[list[Token]], concept_labels: list[Label]) -> dic
     return counts
 
 
-def _ids(page: str, out: Extracted) -> None:
+def _locate(rows: list[list[Token]], value: str) -> Token:
+    """The token run a pattern match was read from, merged into one box; a zero box if not found."""
+    target = re.sub(r"\s", "", value)
+    for row in rows:
+        for i in range(len(row)):
+            joined = ""
+            for j in range(i, len(row)):
+                joined += row[j].text
+                if target in joined:
+                    part = row[i : j + 1]
+                    return Token(
+                        value,
+                        part[0].x0,
+                        part[-1].x1,
+                        part[0].y,
+                        y0=min(t.y0 for t in part),
+                        y1=max(t.y1 for t in part),
+                        score=min(t.score for t in part),
+                    )
+                if len(joined) > len(target) + 40:
+                    break
+    return Token(value, 0.0, 0.0, 0.0)
+
+
+def _ids(rows: list[list[Token]], out: Extracted) -> None:
+    page = "\n".join(" ".join(t.text for t in row) for row in rows)
     compact = re.sub(r"(?<=\d) (?=\d)", "", page)  # OCR often splits long digit runs
     # Prefer the first match whose check digits hold: OCR glues neighbours ("CIFB16945222CCC…" contains
     # an NIF-shaped "16945222C"). With none valid, keep the first match so validation can flag it.
@@ -318,7 +379,9 @@ def _ids(page: str, out: Extracted) -> None:
     for key, pattern, valid in checks:
         matches = [m.group(0) for m in pattern.finditer(compact)]
         if matches:
-            out.fields[key] = next((m for m in matches if valid(m)), matches[0])
+            value = next((m for m in matches if valid(m)), matches[0])
+            out.fields.pop(key, None)  # the pattern wins over a labelled reading
+            out.put(key, value, _locate(rows, value))
     dates = []
     for d, m, y in DATE.findall(page):
         try:
@@ -328,5 +391,6 @@ def _ids(page: str, out: Extracted) -> None:
     for start in (d for d in dates if d.day == 1):
         ends = [d for d in dates if (d.year, d.month) == (start.year, start.month) and d.day >= 28]
         if ends:
-            out.fields["periodo_desde"], out.fields["periodo_hasta"] = start, ends[0]
+            out.put("periodo_desde", start, _locate(rows, start.strftime("%d/%m/%Y")))
+            out.put("periodo_hasta", ends[0], _locate(rows, ends[0].strftime("%d/%m/%Y")))
             break

@@ -190,3 +190,41 @@ def test_native_layer_reads_every_field_of_the_new_families(new_families: Path, 
         fields = extract(tokens_from_boxes(native.boxes, native.width, native.height))
         wrong = [f for f in score(Payslip.model_validate(truth["payslip"]), fields) if not f.correct]
         assert wrong == [], (truth["id"], wrong[:3])
+
+
+def test_fields_carry_box_printed_label_and_confidence() -> None:
+    boxes = [
+        Box("Salario base", 50, 100, 150, 110, score=0.99),
+        Box("1.500,00", 640, 100, 700, 110, score=0.80),
+        Box("NIF: 94214382B", 50, 20, 200, 30, score=0.97),
+    ]
+    out = extract(tokens_from_boxes(boxes, 1000, 1000))
+    assert out.fields["devengos.salario_base"] == Decimal("1500.00")
+    assert out.labels["devengos.salario_base"] == "Salario base"
+    assert out.confidence["devengos.salario_base"] == 0.80  # lowest of label and value
+    assert out.boxes["devengos.salario_base"] == (640.0, 100.0, 700.0, 110.0)
+    _, y0, x1, y1 = out.boxes["nif"]
+    assert out.fields["nif"] == "94214382B" and y0 == 20.0 and y1 == 30.0 and x1 == 200.0
+
+
+def test_grupo_and_part_time_hours() -> None:
+    rows = _rows(
+        (100, [(50, "Grupo de cotización:"), (300, "6"), (400, "Jornada parcial:"), (700, "86,67")]),
+        (120, [(50, "GRUPO")]),
+        (135, [(50, "7")]),
+    )
+    f = extract(rows).fields
+    assert f["grupo"] == 6 and f["horas_jornada"] == Decimal("86.67")
+
+
+def test_native_reads_group_and_hours_on_every_layout(new_families: Path, batch: Path) -> None:
+    for folder in (batch, new_families):
+        for truth_file in sorted((folder / "truth").glob("*.json")):
+            truth = json.loads(truth_file.read_text())
+            p = Payslip.model_validate(truth["payslip"])
+            native = read_native(folder / "native" / f"{truth['id']}.pdf")
+            out = extract(tokens_from_boxes(native.boxes, native.width, native.height))
+            assert out.fields.get("grupo") == p.header.grupo_cotizacion, (truth["id"], truth["layout"])
+            assert out.fields.get("horas_jornada") == p.part_time_hours, (truth["id"], truth["layout"])
+            assert all(c == 1.0 for c in out.confidence.values())
+            assert set(out.boxes) == set(out.fields)

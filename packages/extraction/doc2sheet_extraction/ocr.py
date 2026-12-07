@@ -32,6 +32,8 @@ class PaddleWorker:
         self._cwd = cwd
         self._proc: subprocess.Popen[str] | None = None
         self._lock = threading.Lock()
+        self.engine = "PaddleOCR (OCR only)"
+        self.version = "unknown"
 
     @classmethod
     def default(cls) -> PaddleWorker:
@@ -57,7 +59,10 @@ class PaddleWorker:
             reply = json.loads(line)
         if "error" in reply:
             raise OcrError(f"OCR failed on this page ({str(reply['error']).split(':', 1)[0]})")
-        return [Box(b["text"], b["x0"], b["y0"], b["x1"], b["y1"]) for b in reply["boxes"]]
+        return [
+            Box(b["text"], b["x0"], b["y0"], b["x1"], b["y1"], float(b.get("score", 1.0)))
+            for b in reply["boxes"]
+        ]
 
     def close(self) -> None:
         with self._lock:
@@ -82,9 +87,12 @@ class PaddleWorker:
             encoding="utf-8",
         )
         assert proc.stdout is not None
-        ready = proc.stdout.readline()
-        if not ready or not json.loads(ready).get("ready"):
+        line = proc.stdout.readline()
+        ready = json.loads(line) if line else {}
+        if not ready.get("ready"):
             proc.kill()
             raise OcrError(f"OCR worker failed to start (code {proc.poll()})")
+        self.engine = str(ready.get("engine", self.engine))
+        self.version = str(ready.get("version", self.version))
         self._proc = proc
         return proc

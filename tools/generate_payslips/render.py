@@ -74,6 +74,11 @@ def d(day: date) -> str:
     return day.strftime("%d/%m/%Y")
 
 
+def jornada(p: Payslip, label: str = "Jornada parcial") -> str:
+    """Part-time hours line; empty for full time (nothing printed)."""
+    return "" if p.part_time_hours is None else f"{label}: {rate(p.part_time_hours)} h/mes"
+
+
 class Page:
     def __init__(self, path: Path) -> None:
         _register_fonts()
@@ -120,7 +125,7 @@ def classic(p: Payslip, path: Path, labels: dict[str, str], address: str) -> Non
     pg.text(306, 780, h.trabajador, "Sans-Bold", 9)
     pg.text(306, 768, f"NIF: {h.nif}     Nº afiliación S.S.: {h.naf}", size=7.5)
     pg.text(306, 756, f"Categoría: {h.categoria}     Grupo de cotización: {h.grupo_cotizacion}", size=7.5)
-    pg.text(306, 744, f"Antigüedad: {d(h.antiguedad)}", size=7.5)
+    pg.text(306, 744, f"Antigüedad: {d(h.antiguedad)}     {jornada(p)}", size=7.5)
     pg.text(
         40, 712, f"Periodo de liquidación: del {d(h.periodo_desde)} al {d(h.periodo_hasta)}", "Sans-Bold", 8.5
     )
@@ -212,6 +217,8 @@ def columns(p: Payslip, path: Path, labels: dict[str, str], address: str) -> Non
         ("Periodo", f"{d(h.periodo_desde)} - {d(h.periodo_hasta)}"),
         ("Días", str(h.dias)),
     ]
+    if p.part_time_hours is not None:
+        rows.append(("Jornada parcial", f"{rate(p.part_time_hours)} h/mes"))
     for i, (k, v) in enumerate(rows):
         x, y = (40, 762 - (i // 2) * 13) if i % 2 == 0 else (300, 762 - (i // 2) * 13)
         pg.text(x, y, k, "Serif", 7.5)
@@ -279,6 +286,7 @@ def compact(p: Payslip, path: Path, labels: dict[str, str], address: str) -> Non
         f"NIF: {h.nif}   NAF: {h.naf}   GRUPO: {h.grupo_cotizacion}   CAT: {h.categoria.upper()}",
         f"ANTIGUEDAD: {d(h.antiguedad)}   "
         f"PERIODO: {d(h.periodo_desde)} A {d(h.periodo_hasta)}   DIAS: {h.dias}",
+        *([jornada(p, "HORAS CONTRATO").upper()] if p.part_time_hours is not None else []),
         "-" * 96,
         f"{'CONCEPTO':<44}{'UNID':>10}{'PRECIO':>12}{'DEVENGOS':>14}{'DEDUCCIONES':>16}",
         "-" * 96,
@@ -335,6 +343,7 @@ def coded(p: Payslip, path: Path, labels: dict[str, str], address: str) -> None:
     pg.text(38, 776, f"CIF {h.cif}", size=7.5)
     pg.text(557, 800, "RECIBO INDIVIDUAL DE SALARIOS", "Sans-Bold", 8, right=True)
     pg.text(557, 786, f"CCC {h.ccc}", size=7.5, right=True)
+    pg.text(557, 776, jornada(p), size=7.5, right=True)
     grid = [
         ("Nombre", h.trabajador),
         ("D.N.I.", h.nif),
@@ -425,6 +434,7 @@ def footbases(p: Payslip, path: Path, labels: dict[str, str], address: str) -> N
     pg.text(46, 726, f"Antigüedad {d(h.antiguedad)}", size=7.5)
     pg.text(549, 750, f"Periodo {d(h.periodo_desde)} a {d(h.periodo_hasta)}", size=7.5, right=True)
     pg.text(549, 738, f"Días {h.dias}", size=7.5, right=True)
+    pg.text(549, 726, jornada(p, "Horas contrato"), size=7.5, right=True)
 
     y = 700
     pg.box(40, y - 4, 515, 15, fill=True)
@@ -518,7 +528,8 @@ def abbrev(p: Payslip, path: Path, labels: dict[str, str], address: str) -> None
         f"GRUPO {h.grupo_cotizacion}   CATEGORÍA {h.categoria.upper()}   ANTIGÜEDAD {d(h.antiguedad)}",
         size=7.5,
     )
-    pg.text(30, 760, f"PERIODO {d(h.periodo_desde)} - {d(h.periodo_hasta)}   DÍAS {h.dias}", size=7.5)
+    period = f"PERIODO {d(h.periodo_desde)} - {d(h.periodo_hasta)}   DÍAS {h.dias}"
+    pg.text(30, 760, f"{period}   {jornada(p, 'Jorn. parcial').upper()}", size=7.5)
 
     y = 738
     pg.box(30, y - 4, 535, 14, fill=True)

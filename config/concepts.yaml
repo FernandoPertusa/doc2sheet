@@ -108,3 +108,10 @@ bases_table:
     total_empresa:
       carries: null
       synonyms: ["Total aportación empresa", "Total aportación", "Total empresa"]
+
+# Header fields read through a label (identifiers and dates are read by pattern instead).
+# Integers: dias, grupo. Hours: monthly hours of a part-time contract, printed only for part time.
+header:
+  dias: ["Días", "Total días", "Días cotizados"]
+  grupo: ["Grupo de cotización", "Grupo cotización", "Grupo cotiz.", "Grupo"]
+  horas_jornada: ["Jornada parcial", "Horas contrato", "Horas mes", "Jorn. parcial", "H. contrato"]

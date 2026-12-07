@@ -100,9 +100,17 @@ OCR_SETTINGS = {
 
 
 def ocr_boxes(res: dict[str, Any]) -> list[dict[str, Any]]:
+    scores = res.get("rec_scores") or [1.0] * len(res["rec_texts"])
     return [
-        {"text": t, "x0": float(b[0]), "y0": float(b[1]), "x1": float(b[2]), "y1": float(b[3])}
-        for t, b in zip(res["rec_texts"], res["rec_boxes"], strict=True)
+        {
+            "text": t,
+            "x0": float(b[0]),
+            "y0": float(b[1]),
+            "x1": float(b[2]),
+            "y1": float(b[3]),
+            "score": float(sc),
+        }
+        for t, b, sc in zip(res["rec_texts"], res["rec_boxes"], scores, strict=True)
     ]
 
 

@@ -39,6 +39,7 @@ class Concepts:
     bases: dict[str, tuple[str, ...]]
     short: dict[str, tuple[str, ...]]  # concept/total/base key -> abbreviated labels
     bases_table: BasesTable
+    header: dict[str, tuple[str, ...]]  # dias, grupo, horas_jornada -> labels
 
     def labels_for(self, key: str, full: tuple[str, ...]) -> tuple[str, ...]:
         """Every label the extractor accepts for a key: full synonyms, then abbreviations."""
@@ -55,6 +56,7 @@ def load_concepts(path: Path = CONCEPTS_FILE) -> Concepts:
         totals={k: tuple(v) for k, v in data["totals"].items()},
         bases={k: tuple(v) for k, v in data["bases"].items()},
         short={k: tuple(v) for k, v in data["short"].items()},
+        header={k: tuple(v) for k, v in data["header"].items()},
         bases_table=BasesTable(
             headers=tuple(table["headers"]),
             carries=dict(table["carries"]),
