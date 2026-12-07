@@ -1,0 +1,28 @@
+# Review policy. A field is amber (mandatory human review) when its confidence is below this
+# threshold, when it is required and missing, when an identifier's check digit fails, or when it
+# takes part in a failed §6 check. Native text layers read at 1.0; OCR fields carry the engine's
+# recognition score.
+confidence_threshold: "0.90"
+
+# Fields every payslip must yield. Missing -> amber.
+required:
+  - cif
+  - ccc
+  - nif
+  - naf
+  - periodo_desde
+  - periodo_hasta
+  - dias
+  - grupo
+  - total_devengado
+  - total_deducir
+  - liquido
+  - base_cc
+  - base_cp
+  - base_irpf
+  - tipo_irpf
+  - deducciones.contingencias_comunes
+  - deducciones.mei
+  - deducciones.desempleo
+  - deducciones.formacion_profesional
+  - deducciones.irpf
