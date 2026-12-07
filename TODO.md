@@ -28,6 +28,7 @@
 ## Next, in this order (owner request 2026-12-06)
 - [x] Preview page on branch `feat/preview-ui` (`apps/preview`), running as `doc2sheet-preview.service` at `http://claudia-bot.tail2b4d3d.ts.net:8090`
 - [ ] Preview: multi-page PDFs (only page 1 is read today)
+- [x] Preview never logs extracted content (parsers silenced, exceptions reduced to type, worker stderr dropped; canary tests)
 - [ ] Phase 2: schema, validation engine with the 10 checks of §6, Excel exporter. Add each validation to the preview page as green/amber per field as it lands.
 
 ## Phase 2 — CLI
@@ -36,6 +37,7 @@
 ## Phase 4 — invoices
 
 ## Tech debt
+- The preview has no guard against real documents being uploaded (it cannot tell them apart). Phase 3 should show a "synthetic data only" notice at the upload point.
 - `/mnt/c` (drvfs) ignores `chmod`: backups, including Coolify's `.env` inside the tar, are readable by the Windows user and any WSL user. Fix scheduled before Phase 3 (`age`, see above).
 - Backup file names use the container name, which for Coolify-managed DBs is the resource UUID (`pg-1hms9wuhevvwjkohrdttwcyr.*` = `doc2sheet-db`). Readable enough for now; map to resource names if more DBs appear.
 - Backup scripts are copied to `/usr/local/lib/doc2sheet-ops/` by hand; re-copy after changing them.

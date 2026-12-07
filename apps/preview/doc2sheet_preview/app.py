@@ -1,7 +1,8 @@
 """Provisional preview: one HTML page + one endpoint. No queue, no database, no Excel.
 
 Uploads are written to a temporary directory for the duration of the request and deleted; nothing
-is stored or logged. Bound to the Tailscale IP only (see the systemd unit in deploy/).
+is stored. No extracted content is ever logged: see `logsafe` and the OCR worker client.
+Bound to the Tailscale IP only (see the systemd unit in deploy/).
 
 Run: uv run uvicorn doc2sheet_preview.app:app --host <tailscale ip> --port 8090
 """
@@ -25,6 +26,8 @@ from doc2sheet_schemas.concepts import load_concepts
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse
+
+from doc2sheet_preview import logsafe
 
 MAX_BYTES = 20 * 1024 * 1024
 INDEX = Path(__file__).with_name("index.html")
@@ -94,8 +97,11 @@ def _png(result: PageResult) -> str:
 def create_app(ocr_factory: Callable[[], Ocr | None]) -> FastAPI:
     state: dict[str, Ocr | None] = {"ocr": None}
 
+    logsafe.install()
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        logsafe.install()  # again: uvicorn may (re)configure its handlers after importing the app
         ocr = ocr_factory()
         state["ocr"] = ocr
         if isinstance(ocr, PaddleWorker):  # warm the model in the background; first scan waits on the lock
@@ -131,9 +137,9 @@ def create_app(ocr_factory: Callable[[], Ocr | None]) -> FastAPI:
         try:
             result = await run_in_threadpool(run)
         except (OcrUnavailable, OcrError) as exc:
-            raise HTTPException(503, f"OCR unavailable: {exc}") from exc
+            raise HTTPException(503, f"OCR unavailable ({type(exc).__name__})") from None
         except Exception as exc:  # a malformed PDF must produce a message, not a stack trace page
-            raise HTTPException(422, f"Could not read this PDF ({type(exc).__name__})") from exc
+            raise HTTPException(422, f"Could not read this PDF ({type(exc).__name__})") from None
         return {
             "route": result.route,
             "seconds": round(result.seconds, 2),

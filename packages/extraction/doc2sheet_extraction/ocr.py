@@ -3,6 +3,9 @@ environment: paddleocr 3.8 needs numpy < 2.4, the root project does not (see DEC
 
 One long-lived subprocess, model loaded once, JSON lines over stdin/stdout. Calls are serialised
 with a lock; a dead worker is restarted on the next call.
+
+The worker's stderr is discarded and its error replies are reduced to an exception type: Paddle can
+print recognised text, and nothing read from a document may reach a log.
 """
 
 from __future__ import annotations
@@ -53,7 +56,7 @@ class PaddleWorker:
                 raise OcrError(f"OCR worker exited (code {proc.poll()})")
             reply = json.loads(line)
         if "error" in reply:
-            raise OcrError(reply["error"])
+            raise OcrError(f"OCR failed on this page ({str(reply['error']).split(':', 1)[0]})")
         return [Box(b["text"], b["x0"], b["y0"], b["x1"], b["y1"]) for b in reply["boxes"]]
 
     def close(self) -> None:
@@ -74,6 +77,7 @@ class PaddleWorker:
             cwd=self._cwd,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             text=True,
             encoding="utf-8",
         )

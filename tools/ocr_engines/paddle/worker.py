@@ -4,9 +4,10 @@ Runs in this folder's environment because paddleocr 3.8 needs numpy < 2.4 and th
 does not (see DECISIONS.md). The model loads once; each request is one image path.
 
   request:  {"image": "/abs/path/page.png"}
-  response: {"boxes": [{"text", "x0", "y0", "x1", "y1"}], "seconds": float}  |  {"error": str}
+  response: {"boxes": [{"text", "x0", "y0", "x1", "y1"}], "seconds": float}  |  {"error": "<ExcType>"}
 
-The first line written is {"ready": true}. Logs from Paddle go to stderr, never stdout.
+The first line written is {"ready": true}. Logs from Paddle go to stderr, never stdout; the app
+discards that stderr. Errors carry only the exception type, never its message (it may quote content).
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ def main() -> None:
             results = list(ocr.predict(request["image"]))
             reply = {"boxes": ocr_boxes(results[0].json["res"]), "seconds": time.perf_counter() - start}
         except Exception as exc:  # report and keep serving: one bad page must not kill the worker
-            reply = {"error": f"{type(exc).__name__}: {exc}"}
+            reply = {"error": type(exc).__name__}
         out.write(json.dumps(reply, ensure_ascii=False) + "\n")
         out.flush()
 

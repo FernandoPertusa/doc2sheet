@@ -70,6 +70,7 @@ GLM-OCR weights are downloaded once, pinned by revision (see `tools/ocr_engines/
 runs with `HF_HUB_OFFLINE=1`.
 
 Preview page (provisional): upload a PDF, see the extracted fields next to the page image. Tailscale only.
+Synthetic payslips only. The service never writes extracted content to its logs (see DECISIONS.md, 2026-12-07).
 
 ```bash
 (cd tools/ocr_engines/paddle && uv sync)          # OCR worker environment (separate: numpy pin)

@@ -116,3 +116,13 @@ Setup: 20 synthetic payslips (4 layouts × 5 situations, seed 42), each as nativ
 - PaddleOCR stays in its own uv environment (`tools/ocr_engines/paddle`): the benchmarked paddleocr 3.8.0 needs numpy < 2.4 and the root project needs numpy ≥ 2.5. Resolving it into the root env silently picked paddleocr 3.4.1, an unmeasured version, so it was not forced. The app drives one long-lived worker over JSON lines (model loaded once, restarted if it dies); the worker redirects fd 1 to stderr because Paddle prints from C++.
 - systemd unit (`deploy/doc2sheet-preview.service`), bound to the tailnet IP on 8090, so it is not reachable from the LAN and does not touch `tailscale serve` on 443. Runs from the working tree (serves the checked-out branch). Uploads live in a temp dir for the request only; access log off.
 - Identifier check digits (NIF, CIF, NAF/CCC mod 97) moved from the generator to `doc2sheet_schemas.identifiers`, shared by generator, extractor and (next) validation.
+
+## 2026-12-07 — Preview service never logs extracted content
+
+Trigger: a PDF with a real person's data was uploaded to the preview page on 2026-12-06 (owner error). Checked: the service's private temp dir (two empty uv lock files only), its journal (69 lines, all startup output, nothing after 19:20:19 CET), `out/` (synthetic files only), git history on every ref plus reflog and unreachable objects (code and docs only), and the previous Claude session (ended before the upload). Nothing of the document was found on the mini, so nothing was deleted; the service was restarted to drop process memory. A Chrome print of the preview page from 19:26 that day was found on the owner's Mac (`~/Downloads/Doc2Sheet · preview.pdf`), unopened, left to the owner.
+
+Guard, so this cannot leak by a later change:
+- Document-parsing libraries (pdfminer, pdfplumber, pypdf, pypdfium2, PIL, reportlab) are silenced at every level: pdfminer logs each content-stream token, i.e. the payslip text, at DEBUG.
+- A filter on every service log handler reduces attached exceptions to their type name: no message, no traceback.
+- The OCR worker's stderr is discarded (Paddle can print recognised text) and its error replies carry only the exception type. API error responses carry only the type too.
+- Canary tests: synthetic identifiers and amounts, and a planted marker string in OCR and parser errors, must not appear in captured logs, stdout or stderr.

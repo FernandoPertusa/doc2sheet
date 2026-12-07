@@ -80,8 +80,9 @@ def test_worker_client_round_trip_errors_and_restart(tmp_path: Path) -> None:
     worker = PaddleWorker([sys.executable, str(script)], tmp_path)
     try:
         assert worker(Path("a.png")) == [Box("a.png", 1, 2, 3, 4)]
-        with pytest.raises(OcrError, match="bad page"):
+        with pytest.raises(OcrError, match="OCR failed on this page") as caught:
             worker(Path("bad"))
+        assert "bad page" not in str(caught.value)  # error text may quote content: type only
         assert worker(Path("b.png"))[0].text == "b.png"  # still serving after an error reply
         with pytest.raises(OcrError, match="exited"):
             worker(Path("crash"))
