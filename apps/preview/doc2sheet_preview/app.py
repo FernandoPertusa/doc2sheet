@@ -23,6 +23,7 @@ from typing import Any
 from doc2sheet_extraction.ocr import OcrError, PaddleWorker
 from doc2sheet_extraction.pipeline import Ocr, OcrUnavailable, PageResult, extract_pdf
 from doc2sheet_schemas.concepts import load_concepts
+from doc2sheet_validation import CheckResult, Review, review
 from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse
@@ -40,7 +41,10 @@ HEADER = [
     ("periodo_desde", "Period from"),
     ("periodo_hasta", "Period to"),
     ("dias", "Days"),
+    ("grupo", "Grupo de cotización"),
+    ("horas_jornada", "Part-time hours / month"),
 ]
+OPTIONAL = {"horas_jornada"}  # listed only when printed
 TOTALS = [
     ("total_devengado", "Total devengado"),
     ("total_deducir", "Total a deducir"),
@@ -66,13 +70,24 @@ def _kind(v: object) -> str:
     return "date" if isinstance(v, date) else "amount" if isinstance(v, Decimal) else "text"
 
 
-def present(fields: dict[str, object]) -> list[dict[str, Any]]:
-    """Group fields for display. Fixed fields always listed (missing ones as null); concepts if found."""
+def present(fields: dict[str, object], rev: Review | None = None) -> list[dict[str, Any]]:
+    """Group fields for display. Fixed fields always listed (missing ones as null); concepts if found.
+    With a review, each field carries its colour (green / amber) and the reasons for amber."""
     concepts = load_concepts()
 
     def row(key: str, label: str) -> dict[str, Any]:
         v = fields.get(key)
-        return {"key": key, "label": label, "value": None if v is None else _value(v), "kind": _kind(v)}
+        out: dict[str, Any] = {
+            "key": key,
+            "label": label,
+            "value": None if v is None else _value(v),
+            "kind": _kind(v),
+        }
+        if rev is not None:
+            fr = rev.fields.get(key)
+            out["status"] = fr.status if fr else ("green" if v is not None else None)
+            out["reasons"] = list(fr.reasons) if fr else []
+        return out
 
     def found(prefix: str, names: list[tuple[str, str]]) -> list[dict[str, Any]]:
         return [row(f"{prefix}.{name}", label) for name, label in names if f"{prefix}.{name}" in fields]
@@ -80,12 +95,23 @@ def present(fields: dict[str, object]) -> list[dict[str, Any]]:
     devengos = [(name, syn[0]) for name, (_, syn) in concepts.devengos.items()]
     deducciones = [(name, syn[0]) for name, syn in concepts.deducciones.items()]
     return [
-        {"name": "Header", "fields": [row(k, label) for k, label in HEADER]},
+        {
+            "name": "Header",
+            "fields": [row(k, label) for k, label in HEADER if k not in OPTIONAL or k in fields],
+        },
         {"name": "Devengos", "fields": found("devengos", devengos)},
         {"name": "Deducciones", "fields": found("deducciones", deducciones)},
         {"name": "Totals", "fields": [row(k, label) for k, label in TOTALS]},
         {"name": "Bases", "fields": [row(k, label) for k, label in BASES]},
     ]
+
+
+def _check_detail(c: CheckResult) -> str:
+    """Numbers of a check, for display. Only computed figures and the payslip's own values: nothing
+    here is logged."""
+    if c.declared is not None and c.computed is not None and c.status == "fail":
+        return f"declared {c.declared}, expected {c.computed} (delta {c.delta})"
+    return str(c.detail)
 
 
 def _png(result: PageResult) -> str:
@@ -140,12 +166,18 @@ def create_app(ocr_factory: Callable[[], Ocr | None]) -> FastAPI:
             raise HTTPException(503, f"OCR unavailable ({type(exc).__name__})") from None
         except Exception as exc:  # a malformed PDF must produce a message, not a stack trace page
             raise HTTPException(422, f"Could not read this PDF ({type(exc).__name__})") from None
+        rev = review(result.fields, result.extracted.confidence)
         return {
+            "validation_status": rev.status,
+            "checks": [
+                {"id": c.id, "name": c.name, "status": str(c.status), "detail": _check_detail(c)}
+                for c in rev.checks
+            ],
             "route": result.route,
             "seconds": round(result.seconds, 2),
             "deskew_degrees": result.deskew_degrees,
             "image": _png(result),
-            "groups": present(result.fields),
+            "groups": present(result.fields, rev),
         }
 
     return app

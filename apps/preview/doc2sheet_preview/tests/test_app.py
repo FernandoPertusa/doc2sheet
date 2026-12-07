@@ -87,3 +87,32 @@ def test_broken_pdf_is_422() -> None:
     with TestClient(create_app(lambda: None)) as client:
         res = client.post("/api/extract", files={"file": ("x.pdf", b"%PDF-1.7 garbage", "application/pdf")})
     assert res.status_code == 422
+
+
+def test_fields_carry_green_or_amber_and_the_ten_checks(batch: Path) -> None:
+    pdf = sorted((batch / "native").glob("*.pdf"))[0]
+    with TestClient(create_app(lambda: None)) as client:
+        body = _post(client, pdf)
+    assert body["validation_status"] == "valid"
+    checks = body["checks"]
+    assert isinstance(checks, list) and [c["id"] for c in checks] == list(range(1, 11))
+    assert {c["status"] for c in checks} == {"pass"}
+    groups = body["groups"]
+    assert isinstance(groups, list)
+    assert {f["status"] for g in groups for f in g["fields"]} == {"green"}
+
+
+def test_low_ocr_confidence_turns_fields_amber(batch: Path) -> None:
+    native_pdf = sorted((batch / "native").glob("*.pdf"))[0]
+    base = _fake_ocr_from(native_pdf)
+
+    def shaky(image: Path) -> list[Box]:
+        return [Box(b.text, b.x0, b.y0, b.x1, b.y1, 0.5 if b.text.count(",") else 0.99) for b in base(image)]
+
+    with TestClient(create_app(lambda: shaky)) as client:
+        body = _post(client, batch / "scan" / native_pdf.name)
+    assert body["validation_status"] == "review"
+    groups = body["groups"]
+    assert isinstance(groups, list)
+    liquido = next(f for g in groups for f in g["fields"] if f["key"] == "liquido")
+    assert liquido["status"] == "amber" and liquido["reasons"][0].startswith("confidence 0.50")

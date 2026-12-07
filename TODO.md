@@ -16,7 +16,7 @@
 
 ## Phase 1 — synthetic payslips, rates, OCR benchmark
 - [x] Generator in `tools/generate_payslips/`: 4 layouts (classic, columns, compact, coded), indefinido/temporal, part time, horas extra, paga extra; native + degraded scans (150 dpi, ±2°, noise, blur, JPEG); ground truth JSON; §6 arithmetic self-checked before writing
-- [ ] Generator models groups 1-7 (monthly) only; daily groups 8-11 and partial months (días < 30) not generated yet: add before Phase 2 tests check 9/10 on them
+- [ ] Generator models groups 1-7 (monthly) only; daily groups 8-11 and partial months are covered by validation unit tests, not generated
 - [x] `config/rates/2026.yaml` from Orden PJC/297/2026 (BOE-A-2026-7296); 42 figures verified verbatim by `tools/rates/verify_rates.py`
 - [ ] SMI 2026 (for the AT/EP minimum, art. 2.2) is set by a separate Real Decreto: add with its own BOE source if the generator or a check needs it
 - [ ] `config/rates/2027.yaml` once the 2027 order is published in the BOE
@@ -31,9 +31,14 @@
 - [x] Preview never logs extracted content (parsers silenced, exceptions reduced to type, worker stderr dropped; canary tests)
 - [x] Generator families `footbases` (employer bases table repeating deduction labels) and `abbrev` (truncated labels); extractor bases-table zone and abbreviations; benchmark on the new families in DECISIONS.md
 - [x] Amount columns counted per section (abbrev native 93.9% -> 100%)
-- [ ] Phase 2: schema, validation engine with the 10 checks of §6, Excel exporter. Add each validation to the preview page as green/amber per field as it lands.
+- [x] Phase 2: schema, validation engine with the 10 checks of §6, Excel exporter, CLI; preview shows green/amber per field and the ten checks
 
-## Phase 2 — CLI
+## Phase 2 — CLI (acceptance met 2026-12-07)
+- [x] `doc2sheet run ./in --out x.xlsx`; 20 in, correct workbook out; each check tested; all planted errors caught (native and scans)
+- [ ] Company name is not extracted: `company` column holds the CIF
+- [ ] Multi-page PDFs: page 1 only (also in the preview)
+- [ ] Generator daily groups (8-11) and partial months: check 9/10 cover them in unit tests only
+- [ ] Horas extra cotización and solidaridad are not checked (not in §6)
 ## Phase 3 — API, queue, review web
 - [ ] **Before Phase 3 starts:** encrypt backup archives with `age` in `backup.sh` (public key on the mini, private key off the mini), and make `test_restore.sh` decrypt first. `/mnt/c` ignores `chmod`, so Coolify's `.env` in the tar is readable by the Windows user today.
 ## Phase 4 — invoices

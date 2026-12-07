@@ -66,6 +66,11 @@ function render(data) {
     chip(`${data.seconds.toFixed(2)} s`),
   );
   if (data.route === "ocr") meta.append(chip(`deskew ${data.deskew_degrees}°`));
+  const valid = data.validation_status === "valid";
+  const verdict = chip(valid ? "Validated" : "Needs review", false);
+  verdict.className = "rounded-full border px-2 py-0.5 " +
+    (valid ? "border-emerald-500/40 text-emerald-300" : "border-amber-500/40 text-amber-300");
+  meta.prepend(verdict);
 
   const groups = $("groups");
   groups.replaceChildren();
@@ -81,19 +86,55 @@ function render(data) {
       row.className = "flex items-baseline justify-between gap-4 px-4 py-2 text-sm";
       row.dataset.key = f.key;
       const label = document.createElement("span");
-      label.className = "text-neutral-400";
-      label.textContent = f.label;
+      label.className = "flex items-center gap-2 text-neutral-400";
+      const dot = document.createElement("span");
+      dot.className = "inline-block h-1.5 w-1.5 shrink-0 rounded-full " +
+        (f.status === "green" ? "bg-emerald-400" : f.status === "amber" ? "bg-amber-400" : "bg-neutral-700");
+      label.append(dot, document.createTextNode(f.label));
+      if (f.reasons && f.reasons.length) row.title = f.reasons.join("; ");
       const value = document.createElement("span");
       const shown = formatValue(f);
-      value.className = shown === null ? "text-neutral-600" : "font-mono tabular-nums text-neutral-100";
+      value.className = shown === null ? "text-neutral-600" :
+        "font-mono tabular-nums " + (f.status === "amber" ? "text-amber-300" : "text-neutral-100");
       value.textContent = shown === null ? "not found" : shown;
       row.append(label, value);
       list.append(row);
     }
     groups.append(box);
   }
+  groups.append(checksBox(data.checks || []));
   $("result").classList.remove("hidden");
   $("result").classList.add("grid");
+}
+
+function checksBox(checks) {
+  const box = document.createElement("div");
+  box.innerHTML = `<h2 class="mb-2 text-xs font-medium uppercase tracking-wider text-neutral-500">Checks</h2>
+    <div class="divide-y divide-neutral-800 rounded-lg border border-neutral-800"></div>`;
+  const list = box.querySelector("div");
+  const tone = { pass: "text-emerald-300", fail: "text-amber-300", "n/a": "text-neutral-500" };
+  for (const c of checks) {
+    const row = document.createElement("div");
+    row.className = "px-4 py-2 text-sm";
+    const top = document.createElement("div");
+    top.className = "flex items-baseline justify-between gap-4";
+    const name = document.createElement("span");
+    name.className = "text-neutral-400";
+    name.textContent = `${c.id}. ${c.name}`;
+    const status = document.createElement("span");
+    status.className = "font-mono text-xs " + (tone[c.status] || "text-neutral-400");
+    status.textContent = c.status;
+    top.append(name, status);
+    row.append(top);
+    if (c.status !== "pass" && c.detail) {
+      const detail = document.createElement("div");
+      detail.className = "mt-0.5 text-xs text-neutral-500";
+      detail.textContent = c.detail;
+      row.append(detail);
+    }
+    list.append(row);
+  }
+  return box;
 }
 
 async function upload(file) {

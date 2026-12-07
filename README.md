@@ -6,7 +6,7 @@ Full scope: [`BUILD-BRIEF.md`](BUILD-BRIEF.md). Working agreement: [`CLAUDE.md`]
 
 ## Status
 
-Phase 0 (platform) closed: Coolify, Postgres 17, Redis and a hello-world run on the mini. Phase 1 (synthetic payslips, rates, OCR benchmark) closed: layer-2 OCR engine is PaddleOCR PP-OCRv6 medium (see DECISIONS.md).
+Phase 0 (platform) closed: Coolify, Postgres 17, Redis and a hello-world run on the mini. Phase 1 (synthetic payslips, rates, OCR benchmark) closed: layer-2 OCR engine is PaddleOCR PP-OCRv6 medium (see DECISIONS.md). Phase 2 (CLI: extraction, validation, Excel) meets its acceptance criterion; not merged yet.
 
 ## Layout (planned)
 
@@ -16,7 +16,9 @@ apps/api            FastAPI + Dramatiq worker (Phase 3)
 apps/web            Next.js review UI (Phase 3)
 packages/schemas    payslip schema (pydantic v2), rates, concepts, identifier check digits
 packages/extraction PDF -> fields: native text layer, deskew + OCR worker client, positional extractor
-packages/validation validation engine (the product)
+packages/validation validation engine (the product): the ten §6 checks, green/amber review policy
+packages/export     Excel workbook writer (the five §7 sheets)
+apps/cli            `doc2sheet run` command
 config/rates        contribution rates per year, with source URLs
 tools/              synthetic payslip generator, ops scripts
 ```
@@ -53,6 +55,16 @@ Synthetic payslips (the only test data allowed in this repo):
 uv run python -m generate_payslips --out out/synthetic --count 20 --seed 42
 # out/synthetic/{native,scan,truth}/ps-NNN.*  + manifest.json  (out/ is git-ignored)
 ```
+
+CLI (Phase 2): a folder of PDFs in, the reviewed workbook out. Scans need the OCR environment
+(`cd tools/ocr_engines/paddle && uv sync`); `--no-ocr` processes native PDFs only.
+
+```bash
+uv run doc2sheet run ./in --out payslips.xlsx
+uv run python -m generate_payslips --out out/acceptance --layouts all --plant-errors   # one planted error per check
+```
+
+Review policy (confidence threshold, required fields) is in `config/review.yaml`.
 
 OCR benchmark (Phase 1). Each engine runs in its own uv environment under `tools/ocr_engines/<engine>/`
 and writes `out/bench/engines/<engine>.json`; one shared extractor scores them all:

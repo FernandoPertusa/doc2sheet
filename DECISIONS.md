@@ -152,3 +152,27 @@ Benchmark, 20 new payslips (10 footbases + 10 abbrev, seed 42), same engines and
 The Phase 1 set is unchanged by the extractor change (same numbers). Paddle s/page on the new set: 6.65 (5.83 on the Phase 1 set).
 
 By family (new extractor): footbases native 100%, Paddle 97.9%; abbrev native 93.9%, Paddle 84.8%. Remaining native errors are all in the two abbrev payslips with horas extra: the price column, which holds the deduction rates without "%" plus the hours price, has more values than the deductions column, so the extractor reads the rate as the deduction. Counting amount columns per section (devengos / deducciones) fixes it in the experiment: native 100% / 100% / 20, Paddle 94.2% / 96.7% / 9, Sumo 97.0% / 98.3% / 12, Phase 1 set unchanged. Applied 2026-12-07 with the owner's OK: new-family native 100% / 100% / 20, Paddle 94.2% / 96.7% / 9.
+
+## 2026-12-07 — Phase 2: record, validation engine, workbook, CLI
+
+- `PayslipRecord` (packages/schemas) is the unit between extraction, validation, export and the Phase 3 UI/DB: every field as read, typed by its key, with its box (1/1000 of the page), the label it was read under, a confidence, and an optional human correction stored next to the value read, never over it.
+- Confidence: 1.0 on a native text layer; on OCR the lowest Paddle recognition score of the label and value tokens. Threshold 0.90 in `config/review.yaml`, with the list of required fields.
+- A field is amber when required and missing, under the threshold, with a bad check digit (NIF/CIF/NAF/CCC), or an input of a failed §6 check (all inputs: the engine cannot tell which one is wrong). A payslip is `valid` only with no amber field and no failed check.
+- Check 9 needs the grupo de cotización and, for part time, the contracted hours (minimum = hours x the hourly minimum of art. 39.1). The extractor now reads both; the generator prints part-time hours, as real payslips print the jornada. Daily groups (8-11) scale min/max by días; covered by unit tests, not generated.
+- Check 10 accepts the calendar days of the period, or 30 for a full calendar month (commercial month).
+- Check 5 tries the indefinido and temporal rates and reports which one matched.
+- Amber values are still written to the workbook (the reviewer needs them), with the cell filled amber, the payslip marked `review`, and a row per field in the Review sheet. The Run log records only the exception type of an unreadable PDF.
+- Planted errors (`--plant-errors`): payslip N breaks check N and nothing else (totals and líquido move with a changed deduction); a test asserts this on every scenario.
+- openpyxl added (stack in the brief). Amounts are written as numbers with `#,##0.00`; exact to the cent at payslip magnitudes.
+
+Acceptance (2026-12-07, mini, seed 42, all six layouts):
+
+| Input | Valid | To review | Wrong values exported | Wrong and green | Time |
+|---|---|---|---|---|---|
+| 20 native PDFs | 20 | 0 | 0 / 436 | 0 | 1.5 s |
+| 20 scans, PP-OCRv6 medium | 15 | 5 | 7 / 436 | **0** | 2 min 18 s |
+| 20 scans with 10 planted errors | 7 | 13 | — | — | — |
+
+Every planted error was caught, on native and on scanned PDFs, by its own check. Every OCR misread was amber; none was exported as validated.
+
+Fixed on the way: in the `columns` layout the longest líquido label ("Líquido total a percibir") overflowed into its amount, so the text layer merged them; a generator test now checks every total and base is a word of its own over several seeds.
