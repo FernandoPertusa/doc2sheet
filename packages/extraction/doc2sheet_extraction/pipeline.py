@@ -17,7 +17,7 @@ from typing import Literal
 import pypdfium2 as pdfium
 from PIL import Image
 
-from doc2sheet_extraction.extract import Box, extract, tokens_from_boxes
+from doc2sheet_extraction.extract import Box, Extracted, extract, tokens_from_boxes
 from doc2sheet_extraction.native import read_native
 from doc2sheet_extraction.preprocess import deskew
 
@@ -34,9 +34,13 @@ class OcrUnavailable(RuntimeError):
 class PageResult:
     route: Literal["native", "ocr"]
     image: Image.Image  # the page as read (deskewed for scans)
-    fields: dict[str, object]
+    extracted: Extracted  # values with box, printed label and confidence
     seconds: float
     deskew_degrees: float
+
+    @property
+    def fields(self) -> dict[str, object]:
+        return self.extracted.fields
 
 
 def render_page(pdf: Path, dpi: int = DPI) -> Image.Image:
@@ -54,7 +58,7 @@ def extract_pdf(pdf: Path, ocr: Ocr | None) -> PageResult:
     image = render_page(pdf)
     if native.has_text_layer:
         rows = tokens_from_boxes(native.boxes, native.width, native.height)
-        return PageResult("native", image, extract(rows).fields, time.perf_counter() - start, 0.0)
+        return PageResult("native", image, extract(rows), time.perf_counter() - start, 0.0)
     if ocr is None:
         raise OcrUnavailable("this PDF has no text layer and no OCR engine is configured")
     straight, angle = deskew(image)
@@ -63,4 +67,4 @@ def extract_pdf(pdf: Path, ocr: Ocr | None) -> PageResult:
         straight.save(page)
         boxes = ocr(page)
     rows = tokens_from_boxes(boxes, straight.width, straight.height)
-    return PageResult("ocr", straight, extract(rows).fields, time.perf_counter() - start, angle)
+    return PageResult("ocr", straight, extract(rows), time.perf_counter() - start, angle)

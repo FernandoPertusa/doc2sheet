@@ -251,8 +251,8 @@ def columns(p: Payslip, path: Path, labels: dict[str, str], address: str) -> Non
     pg.text(250, y, labels["total_devengado"], "Serif", 7)
     pg.text(470, y, labels["total_deducir"], "Serif", 7)
     y -= 28
-    pg.box(355, y - 8, 200, 24, fill=True)
-    pg.text(362, y, labels["liquido"], "Serif-Bold", 9)
+    pg.box(300, y - 8, 255, 24, fill=True)  # wide enough for "Líquido total a percibir" + amount
+    pg.text(307, y, labels["liquido"], "Serif-Bold", 9)
     pg.text(550, y, es(p.liquido) + " EUR", "Serif-Bold", 10, right=True)
 
     # Bases as labelled boxes: label above value.

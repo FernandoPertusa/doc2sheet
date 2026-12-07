@@ -180,3 +180,58 @@ def test_abbrev_prints_only_short_labels(batch: Path) -> None:
         text = _text(batch, str(truth["id"]))
         for key in ("total_devengado", "total_deducir", "liquido", "base_cc", "irpf"):
             assert labels[key] in short[key] and labels[key].upper() in text
+
+
+@pytest.mark.parametrize("seed", [1, 5, 9, 42])
+def test_no_printed_amount_runs_into_a_label(tmp_path: Path, seed: int) -> None:
+    """Every total and base must be a word of its own in the text layer (an overflowing label merges)."""
+    assert main(["--out", str(tmp_path), "--count", "12", "--seed", str(seed), "--layouts", "all"]) == 0
+    for truth_file in sorted((tmp_path / "truth").glob("*.json")):
+        truth = json.loads(truth_file.read_text())
+        p = Payslip.model_validate(truth["payslip"])
+        with pdfplumber.open(tmp_path / "native" / f"{truth['id']}.pdf") as pdf:
+            words = {w["text"] for w in pdf.pages[0].extract_words()}
+        thousands = truth["layout"] != "compact"
+        for value in (p.total_devengado, p.total_deducir, p.liquido, p.bases.base_cc, p.bases.base_irpf):
+            assert es(value, thousands) in words, (truth["id"], truth["layout"], value)
+
+
+@pytest.mark.parametrize("check", range(1, 11))
+def test_each_plant_breaks_exactly_its_check(check: int) -> None:
+    """Planted on every scenario of a batch: the validation engine fails that check and no other."""
+    from doc2sheet_validation import Status, validate
+    from generate_payslips.plant import plant
+
+    for item in plan(20, 42, 2026, ALL_LAYOUTS):
+        broken = plant(build_payslip(item.scenario, RATES), check, RATES)
+        failed = {c.id for c in validate(_values(broken)) if c.status is Status.FAIL}
+        assert failed == {check}, (item.id, item.situation, failed)
+
+
+def test_plant_errors_flag_marks_truth(tmp_path: Path) -> None:
+    assert main(["--out", str(tmp_path), "--count", "12", "--seed", "3", "--plant-errors"]) == 0
+    planted = [
+        json.loads(f.read_text())["planted_check"] for f in sorted((tmp_path / "truth").glob("*.json"))
+    ]
+    assert planted == [*range(1, 11), None, None]
+
+
+def _values(p: Payslip) -> dict[str, object]:
+    h, b = p.header, p.bases
+    v: dict[str, object] = {
+        "periodo_desde": h.periodo_desde,
+        "periodo_hasta": h.periodo_hasta,
+        "dias": h.dias,
+        "grupo": h.grupo_cotizacion,
+        "total_devengado": p.total_devengado,
+        "total_deducir": p.total_deducir,
+        "liquido": p.liquido,
+        "base_cc": b.base_cc,
+        "base_cp": b.base_cp,
+        "base_irpf": b.base_irpf,
+        "tipo_irpf": b.tipo_irpf,
+    }
+    if p.part_time_hours is not None:
+        v["horas_jornada"] = p.part_time_hours
+    v |= {f"devengos.{d.concept}": d.amount for d in p.devengos}
+    return v | {f"deducciones.{d.concept}": d.amount for d in p.deducciones}
